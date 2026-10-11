@@ -8,9 +8,10 @@ Modules:
   - Prediction (grade, risk, score, confidence)
   - Explainable AI (SHAP, LIME, feature importance)
   - Weak subject detection, knowledge gap detection
-  - Recommendation engine, study planner
+  - Study planner
   - AI Chatbot (Gemini / OpenAI / rule-based fallback)
   - Topic question generation (Gemini / OpenAI / template fallback)
+  - Topic lesson generation (Gemini / OpenAI / template fallback)
   - Content extraction (YouTube captions / readable page text)
 """
 
@@ -22,9 +23,10 @@ from flask_cors import CORS
 
 from app.preprocessing import DataPreprocessor
 from app.models import ModelManager
-from app.recommendation import RecommendationEngine, StudyPlanner
+from app.study_planner import StudyPlanner
 from app.chatbot import ChatbotService
 from app.question_generator import QuestionGeneratorService
+from app.lesson_generator import LessonGeneratorService
 from app.content_extractor import ContentExtractorService
 from app.explainability import Explainer
 
@@ -41,10 +43,10 @@ def create_app() -> Flask:
     model_manager = ModelManager(model_dir=model_dir)
     preprocessor = DataPreprocessor()
     explainer = Explainer(model_manager)
-    recommender = RecommendationEngine()
     planner = StudyPlanner()
     chatbot = ChatbotService()
     question_generator = QuestionGeneratorService()
+    lesson_generator = LessonGeneratorService()
     content_extractor = ContentExtractorService()
 
     # Ensure models are ready on startup (train once from synthetic dataset)
@@ -53,7 +55,7 @@ def create_app() -> Flask:
     # Register blueprints / routes
     from app.routes import register_routes
     register_routes(app, model_manager, preprocessor, explainer,
-                    recommender, planner, chatbot, question_generator,
+                    planner, chatbot, question_generator, lesson_generator,
                     content_extractor)
 
     @app.get("/")

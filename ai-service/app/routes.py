@@ -7,7 +7,7 @@ import logging
 import pandas as pd
 from flask import Blueprint, jsonify, request
 
-from app.preprocessing import FEATURE_COLUMNS, map_score_to_grade, map_score_to_risk
+from app.preprocessing import FEATURE_COLUMNS
 
 logger = logging.getLogger("routes")
 
@@ -52,7 +52,7 @@ def _infer_knowledge_gaps(features: dict) -> list:
 
 
 def register_routes(app, model_manager, preprocessor, explainer,
-                    recommender, planner, chatbot, question_generator,
+                    planner, chatbot, question_generator, lesson_generator,
                     content_extractor):
     """Register all API routes on the Flask app."""
     api = Blueprint("api", __name__, url_prefix="/api")
@@ -91,21 +91,6 @@ def register_routes(app, model_manager, preprocessor, explainer,
         features = _extract_features(payload)
         return jsonify({**explainer.lime(features),
                         "available": True, "input_features": features})
-
-    # ---------------------------------------------------------------- #
-    @api.post("/recommend")
-    def recommend():
-        payload = request.get_json(silent=True) or {}
-        context = payload.get("context", payload)
-        if "weak_subjects" not in context:
-            context["weak_subjects"] = _infer_weak_subjects(context)
-        if "knowledge_gaps" not in context:
-            context["knowledge_gaps"] = _infer_knowledge_gaps(context)
-        if "predicted_grade" not in context and "predicted_score" in context:
-            context["predicted_grade"] = map_score_to_grade(float(context["predicted_score"]))
-        result = recommender.generate(context)
-        result["available"] = True
-        return jsonify(result)
 
     # ---------------------------------------------------------------- #
     @api.post("/planner")
@@ -153,6 +138,40 @@ def register_routes(app, model_manager, preprocessor, explainer,
             # falls back to asking about the concept alone.
             source_content=payload.get("source_content", ""),
         )
+        result["available"] = True
+        return jsonify(result)
+
+    # ---------------------------------------------------------------- #
+    @api.post("/lesson")
+    def lesson():
+        """W3Schools-style tutorial for a topic, plus a few practice questions."""
+        payload = request.get_json(silent=True) or {}
+        topic = payload.get("topic", "")
+        subject = payload.get("subject", "")
+        difficulty = payload.get("difficulty", "BEGINNER")
+        description = payload.get("description", "")
+        provider = payload.get("provider")
+
+        result = lesson_generator.generate(
+            topic=topic,
+            subject=subject,
+            difficulty=difficulty,
+            description=description,
+            provider=provider,
+        )
+
+        # A handful of inline practice questions, written from the same concept
+        # the lesson covers so the exercise matches what was just read.
+        practice = question_generator.generate(
+            topic=topic,
+            subject=subject,
+            difficulty=difficulty,
+            count=5,
+            concept=(description or topic),
+            provider=provider,
+        )
+        result["questions"] = practice.get("questions", [])
+        result["questionProvider"] = practice.get("provider")
         result["available"] = True
         return jsonify(result)
 

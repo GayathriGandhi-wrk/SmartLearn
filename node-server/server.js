@@ -37,6 +37,7 @@ app.use(helmet({
       "img-src": ["'self'", "data:", "blob:", "https:"],
       "font-src": ["'self'", "data:", "https:"],
       "connect-src": ["'self'", "http://localhost:5000", "https:"],
+      "frame-src": ["'self'", "https://www.youtube.com", "https://www.youtube-nocookie.com"],
     },
   },
 }));
@@ -75,7 +76,7 @@ app.use((req, res, next) => {
 app.use("/api/auth", require("./routes/auth.routes"));
 app.use("/api/proxy", require("./routes/proxy.routes"));
 app.use("/api/upload", require("./routes/upload.routes"));
-// Learn module: real YouTube video IDs, because YouTube no longer supports
+// Video search: real YouTube video IDs, because YouTube no longer supports
 // search embeds. Mounted before the catch-all proxy so it is never forwarded.
 app.use("/api/videos", require("./routes/video.routes"));
 

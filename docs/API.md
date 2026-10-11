@@ -145,17 +145,6 @@ cannot deliver email (SMTP not configured) it echoes the code back as `devOtp`:
 
 ---
 
-## Recommendations `/api/recommendations`
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| GET | `/` | ✓ | List recommendations |
-| POST | `/generate` | ✓ | Generate from weak topics |
-| POST | `/{id}/viewed` | ✓ | Mark viewed |
-| GET | `/unread-count` | ✓ | Unread count |
-
----
-
 ## Analytics `/api/analytics`
 
 | Method | Path | Auth | Description |
@@ -225,7 +214,6 @@ Not exposed to the browser; called internally by Spring. For manual testing:
 | POST | `/api/predict` | `{ student_id, features: {...} }` |
 | POST | `/api/explain/shap` | SHAP contributions |
 | POST | `/api/explain/lime` | LIME contributions |
-| POST | `/api/recommend` | `{ weak_subjects, knowledge_gaps }` |
 | POST | `/api/planner` | `{ knowledge_gaps, total_hours }` |
 | POST | `/api/chat` | `{ message, provider? }` |
 

@@ -65,9 +65,9 @@ import java.util.Set;
  * the video.
  *
  * <p>The generated batch is then wrapped in a real {@code tests} row, so the
- * student takes it in the Adaptive Test module rather than in a panel on the
- * learning page. That is deliberate: the test module already owns grading, the
- * countdown, XP and the test history, so the learning page only has to hand the
+ * student takes it in the Adaptive Test module rather than in the topic panel
+ * itself. That is deliberate: the test module already owns grading, the
+ * countdown, XP and the test history, so the panel only has to hand the
  * questions over.
  *
  * <p>When the AI service cannot supply enough fresh questions (no API key, or the
@@ -91,7 +91,7 @@ public class TopicResourceServiceImpl implements TopicResourceService {
     /** Below this a "transcript" is a caption fragment, not a lesson. */
     private static final int MIN_CONTENT_CHARS = 200;
     /**
-     * The documentation hosts the learning pages actually send a student to.
+     * The documentation hosts the topic panel actually sends a student to.
      *
      * <p>Two things depend on this list. A URL outside it is not stored, so the
      * student gets no record of what they studied; and it is not fetched, so

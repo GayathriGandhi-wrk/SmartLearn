@@ -10,7 +10,6 @@ C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\WeakSubject.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\controller\TopicResourceController.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\ChatbotService.java
-C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\RecommendationService.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\StudyPlan.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\repository\StudyPlanRepository.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\repository\WeakSubjectRepository.java
@@ -37,12 +36,12 @@ C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\repository\ChatHistoryRepository.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\TestResult.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\dto\QuestionDto.java
-C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\controller\RecommendationController.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\repository\QuestionAttemptRepository.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\EmailService.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\NotificationService.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\LoginHistory.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\repository\PracticeQuestionRepository.java
+C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\impl\LessonServiceImpl.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\repository\ResourceViewRepository.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\Subject.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\controller\PlannerController.java
@@ -65,12 +64,12 @@ C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\StudentService.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\impl\TestServiceImpl.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\OtpService.java
+C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\dto\LessonDto.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\exception\ResourceNotFoundException.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\dto\StudentDto.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\impl\SubjectServiceImpl.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\impl\FileStorageServiceImpl.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\controller\AnalyticsController.java
-C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\Recommendation.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\exception\DuplicateResourceException.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\repository\NotificationRepository.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\Question.java
@@ -81,7 +80,6 @@ C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\dto\AdminDto.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\config\AppProperties.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\impl\PredictionServiceImpl.java
-C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\repository\RecommendationRepository.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\repository\AnalyticsRepository.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\Student.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\impl\UserDetailsServiceImpl.java
@@ -94,13 +92,13 @@ C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\impl\EmailServiceImpl.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\AiServiceClient.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\controller\AuthController.java
-C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\impl\RecommendationServiceImpl.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\controller\QuestionController.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\User.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\exception\UnauthorizedException.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\PredictionService.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\ChatHistory.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\exception\GlobalExceptionHandler.java
+C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\controller\LessonController.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\repository\QuestionRepository.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\PlannerService.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\util\SecurityUtils.java
@@ -120,6 +118,7 @@ C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\dto\TestDto.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\Reward.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\TestQuestion.java
+C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\LessonService.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\service\impl\StudentServiceImpl.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\Otp.java
 C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\src\main\java\com\student\performance\entity\Topic.java

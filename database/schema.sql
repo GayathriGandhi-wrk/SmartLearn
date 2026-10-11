@@ -20,7 +20,6 @@ DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS practice_questions;
 DROP TABLE IF EXISTS study_plan_sessions;
 DROP TABLE IF EXISTS study_plans;
-DROP TABLE IF EXISTS recommendations;
 DROP TABLE IF EXISTS knowledge_gap;
 DROP TABLE IF EXISTS weak_subjects;
 DROP TABLE IF EXISTS predictions;
@@ -368,28 +367,7 @@ CREATE TABLE knowledge_gap (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 12. RECOMMENDATIONS
--- ============================================================================
-CREATE TABLE recommendations (
-  recommendation_id BIGINT      NOT NULL AUTO_INCREMENT,
-  student_id       BIGINT       NOT NULL,
-  type             VARCHAR(30)  NOT NULL,
-  title            VARCHAR(200) NOT NULL,
-  description      TEXT         NULL,
-  resource_type    ENUM('VIDEO','ARTICLE','QUESTION','MATERIAL','REVISION','LINK') NULL,
-  resource_url     VARCHAR(500) NULL,
-  priority         INT          NOT NULL DEFAULT 3,
-  is_viewed        TINYINT(1)   NOT NULL DEFAULT 0,
-  reason           VARCHAR(255) NULL,
-  created_at       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (recommendation_id),
-  KEY idx_reco_student (student_id),
-  CONSTRAINT fk_reco_student FOREIGN KEY (student_id) REFERENCES students (student_id)
-    ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB;
-
--- ============================================================================
--- 13. STUDY PLANS
+-- 12. STUDY PLANS
 -- ============================================================================
 CREATE TABLE study_plans (
   plan_id          BIGINT       NOT NULL AUTO_INCREMENT,
@@ -412,7 +390,7 @@ CREATE TABLE study_plans (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 13b. STUDY PLAN SESSIONS
+-- 12b. STUDY PLAN SESSIONS
 -- ============================================================================
 CREATE TABLE study_plan_sessions (
   session_id       BIGINT       NOT NULL AUTO_INCREMENT,
@@ -441,7 +419,7 @@ CREATE TABLE study_plan_sessions (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 15. PRACTICE QUESTIONS
+-- 13. PRACTICE QUESTIONS
 -- ============================================================================
 CREATE TABLE practice_questions (
   practice_id      BIGINT       NOT NULL AUTO_INCREMENT,
@@ -464,7 +442,7 @@ CREATE TABLE practice_questions (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 16. NOTIFICATIONS
+-- 14. NOTIFICATIONS
 -- ============================================================================
 CREATE TABLE notifications (
   notification_id  BIGINT       NOT NULL AUTO_INCREMENT,
@@ -483,7 +461,7 @@ CREATE TABLE notifications (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 17. BADGES
+-- 15. BADGES
 -- ============================================================================
 CREATE TABLE badges (
   badge_id         BIGINT       NOT NULL AUTO_INCREMENT,
@@ -497,7 +475,7 @@ CREATE TABLE badges (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 18. REWARDS (student-badge mapping + xp ledger)
+-- 16. REWARDS (student-badge mapping + xp ledger)
 -- ============================================================================
 CREATE TABLE rewards (
   reward_id        BIGINT       NOT NULL AUTO_INCREMENT,
@@ -518,7 +496,7 @@ CREATE TABLE rewards (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 19. CHAT HISTORY
+-- 17. CHAT HISTORY
 -- ============================================================================
 CREATE TABLE chat_history (
   chat_id          BIGINT       NOT NULL AUTO_INCREMENT,
@@ -536,7 +514,7 @@ CREATE TABLE chat_history (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 20. OTP
+-- 18. OTP
 -- ============================================================================
 CREATE TABLE otp (
   otp_id           BIGINT       NOT NULL AUTO_INCREMENT,
@@ -553,7 +531,7 @@ CREATE TABLE otp (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 21. LOGIN HISTORY
+-- 19. LOGIN HISTORY
 -- ============================================================================
 CREATE TABLE login_history (
   login_id         BIGINT       NOT NULL AUTO_INCREMENT,
@@ -571,7 +549,7 @@ CREATE TABLE login_history (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 22. ANALYTICS (aggregated event stream)
+-- 20. ANALYTICS (aggregated event stream)
 -- ============================================================================
 CREATE TABLE analytics (
   analytics_id     BIGINT       NOT NULL AUTO_INCREMENT,
@@ -590,7 +568,7 @@ CREATE TABLE analytics (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 23. TOPIC RESOURCE VIEWS
+-- 21. TOPIC RESOURCE VIEWS
 -- Records which tutorial/doc/video a student opened, and how far they got.
 -- resource_key is a stable hash of (student, topic, url) so re-opening the same
 -- link updates the existing row (last_viewed_at) instead of creating duplicates.

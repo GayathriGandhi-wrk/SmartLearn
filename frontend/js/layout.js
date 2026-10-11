@@ -123,7 +123,6 @@
       { header: "Main", items: [
         { label: "Dashboard", icon: "speedometer2", href: "/pages/student/dashboard.html" },
         { label: "My Subjects", icon: "book", href: "/pages/student/subjects.html" },
-        { label: "Learn", icon: "collection-play", href: "/pages/student/learn.html" },
         { label: "Question Bank", icon: "card-text", href: "/pages/student/question-bank.html" },
       ]},
       { header: "Assessments", items: [
@@ -134,7 +133,6 @@
       { header: "AI Tools", items: [
         { label: "Predict My Score", icon: "crystal", href: "/pages/student/prediction.html" },
         { label: "Study Planner", icon: "calendar-check", href: "/pages/student/study-planner.html" },
-        { label: "Recommendations", icon: "magic", href: "/pages/student/recommendation.html" },
       ]},
       { header: "Insights", items: [
         { label: "Analytics", icon: "bar-chart-line", href: "/pages/student/analytics.html" },

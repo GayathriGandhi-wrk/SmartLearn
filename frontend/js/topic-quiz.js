@@ -281,7 +281,7 @@
 
     renderQueue();
 
-    // Lets a host page (e.g. the Learn module) track extra resources the student
+    // Lets a host page (e.g. My Subjects) track extra resources the student
     // opens after the first one, without re-attaching the whole panel.
     return {
       record: (type, title, url) => record(type, title, url),

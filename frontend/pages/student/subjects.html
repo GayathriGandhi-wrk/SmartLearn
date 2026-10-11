@@ -112,6 +112,7 @@
                 <i class="bi bi-eye me-1"></i>View Topics
               </button>
             </div>
+            
           </div>`).join("");
 
         box.querySelectorAll("[data-subject-id]").forEach((btn) =>
@@ -222,6 +223,98 @@
         </button>`;
     }
 
+    // The "Website" lesson: a W3Schools-style tutorial for the topic plus a few
+    // practice questions that mark themselves the moment an option is picked.
+    // Everything is written for the selected topic and subject, so the content
+    // matches what the student is studying rather than a generic page.
+    function renderLesson(host, lesson) {
+      const title = lesson.title || lesson.topicName || "Lesson";
+      const provider = lesson.provider || "";
+      const badge = lesson.aiGenerated
+        ? `<span class="badge badge-soft-green">AI written</span>`
+        : `<span class="badge badge-soft">Offline</span>`;
+      const source = provider ? `<span class="text-muted" style="font-size:.75rem">Provider: ${UI.safeHtml(provider)}</span>` : "";
+
+      const message = lesson.message
+        ? `<div class="alert alert-warning small mt-2 mb-0"><i class="bi bi-info-circle me-1"></i>${UI.safeHtml(lesson.message)}</div>`
+        : "";
+
+      const sections = (lesson.sections || []).map((s) => `
+        <div class="lesson-section">
+          <h6 class="lesson-heading">${UI.safeHtml(s.heading || "")}</h6>
+          <p class="lesson-body mb-2">${UI.safeHtml(s.body || "")}</p>
+          ${s.code ? `<pre class="lesson-code"><code>${UI.safeHtml(s.code)}</code></pre>` : ""}
+          ${s.note ? `<div class="lesson-note"><i class="bi bi-lightbulb me-1"></i>${UI.safeHtml(s.note)}</div>` : ""}
+        </div>`).join("");
+
+      const questions = lesson.questions || [];
+      const questionsHtml = questions.length ? `
+        <h6 class="fw-bold small text-uppercase text-muted mb-2 mt-3">Practice Questions</h6>
+        <p class="text-muted" style="font-size:.78rem">Pick an answer to check it instantly.</p>
+        <div id="lesson-questions">
+          ${questions.map((q, i) => {
+            const options = [["A", q.optionA], ["B", q.optionB], ["C", q.optionC], ["D", q.optionD]];
+            return `
+            <div class="lesson-q" data-correct="${attr(q.correctAnswer)}" data-expl="${attr(q.explanation || "")}">
+              <div class="fw-semibold small mb-2">${i + 1}. ${UI.safeHtml(q.questionText || "")}</div>
+              <div class="d-grid gap-2">
+                ${options.map(([key, value]) => `<button type="button" class="lesson-option" data-letter="${key}">${UI.safeHtml(value || "")}</button>`).join("")}
+              </div>
+              <div class="lesson-feedback small mt-2" style="display:none"></div>
+            </div>`;
+          }).join("")}
+        </div>` : "";
+
+      host.innerHTML = `
+        <div class="card p-3 mt-3 topic-resources-panel lesson-panel">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2 flex-wrap">
+            <div>
+              <h6 class="fw-bold mb-1"><i class="bi bi-globe2 me-2 text-primary"></i>${UI.safeHtml(title)}</h6>
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                ${badge}
+                <span class="text-muted small">${UI.safeHtml(lesson.subjectName || currentSubject.name || "")}</span>
+                ${source}
+              </div>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="close-lesson"><i class="bi bi-x-lg me-1"></i>Close</button>
+          </div>
+          ${lesson.summary ? `<p class="text-muted small mb-2">${UI.safeHtml(lesson.summary)}</p>` : ""}
+          ${message}
+          ${sections}
+          ${questionsHtml}
+        </div>`;
+
+      const hostCard = host.querySelector(".lesson-panel");
+      if (hostCard) {
+        hostCard.querySelector("#close-lesson").addEventListener("click", () => { host.innerHTML = ""; });
+      }
+
+      const qHost = host.querySelector("#lesson-questions");
+      if (qHost) {
+        qHost.querySelectorAll(".lesson-q").forEach((qEl) => {
+          const correct = qEl.dataset.correct;
+          qEl.querySelectorAll(".lesson-option").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              if (qEl.dataset.answered) return;
+              qEl.dataset.answered = "1";
+              const isCorrect = btn.dataset.letter === correct;
+              qEl.querySelectorAll(".lesson-option").forEach((option) => {
+                option.disabled = true;
+                if (option.dataset.letter === correct) option.classList.add("is-correct");
+              });
+              if (!isCorrect) btn.classList.add("is-wrong");
+              const feedback = qEl.querySelector(".lesson-feedback");
+              feedback.style.display = "";
+              feedback.className = "lesson-feedback small mt-2 " + (isCorrect ? "text-success" : "text-danger");
+              feedback.innerHTML = `<i class="bi ${isCorrect ? "bi-check-circle" : "bi-x-circle"} me-1"></i>`
+                + (isCorrect ? "Correct!" : `Correct answer: ${UI.safeHtml(correct)}.`)
+                + (qEl.dataset.expl ? " " + UI.safeHtml(qEl.dataset.expl) : "");
+            });
+          });
+        });
+      }
+    }
+
     function showResources(topic, trigger) {
       const host = document.getElementById("topic-resources");
       const data = window.TopicResources
@@ -268,18 +361,23 @@
             ${(data.videos || []).map((r) => `<div class="col-md-6 col-xl-4">${resourceCard(r, "VIDEO", topic)}</div>`).join("")}
           </div>
 
-          <div id="inline-player"></div>
-          <hr class="my-3">
-
-          <h6 class="fw-bold small text-uppercase text-muted mb-2">Read &amp; Reference</h6>
+          <h6 class="fw-bold small text-uppercase text-muted mb-2">Website</h6>
           <div class="row g-2 mb-3">
-            ${(data.docs || []).map((r) => `<div class="col-md-6 col-xl-4">${resourceCard(r, "DOC", topic)}</div>`).join("")}
+            <div class="col-md-6 col-xl-4">
+              <button type="button" class="resource-card w-100 text-start" id="open-website">
+                <div class="d-flex align-items-start gap-2">
+                  <i class="bi bi-globe2 fs-5"></i>
+                  <div class="flex-grow-1 min-w-0">
+                    <div class="fw-semibold small">Read on Website</div>
+                    <div class="text-muted" style="font-size:.75rem">W3Schools-style tutorial &amp; practice</div>
+                  </div>
+                  <span class="badge badge-soft-green">Lesson</span>
+                </div>
+              </button>
+            </div>
           </div>
 
-          <h6 class="fw-bold small text-uppercase text-muted mb-2">More Places to Search</h6>
-          <div class="row g-2">
-            ${(data.searches || []).map((r) => `<div class="col-md-6 col-xl-4">${resourceCard(r, "SEARCH", topic)}</div>`).join("")}
-          </div>
+          <div id="inline-player"></div>
         </div>`;
 
       document.getElementById("close-resources").addEventListener("click", () => {
@@ -302,6 +400,24 @@
 
       // The shared space used for anything that renders in the panel.
       const playerHost = host.querySelector("#inline-player");
+
+      // The "Website" card asks the backend for a W3Schools-style lesson written
+      // for this exact topic and subject, then renders it right here with its
+      // own practice questions, so the student never leaves the app.
+      const websiteBtn = host.querySelector("#open-website");
+      if (websiteBtn) {
+        websiteBtn.addEventListener("click", async () => {
+          playerHost.innerHTML = `<div class="spinner"></div>`;
+          playerHost.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          try {
+            const res = await API.get(`/lessons/topic/${topic.topicId}`);
+            renderLesson(playerHost, (res && res.data) || {});
+          } catch (e) {
+            playerHost.innerHTML = `<div class="alert alert-danger mb-0 small">
+              ${UI.safeHtml((e && e.message) || "Could not load the lesson. Please try again.")}</div>`;
+          }
+        });
+      }
 
       // ---- one renderer for every kind of resource -------------------- //
       // Videos leave the app: a student who clicks one gets that exact video on
@@ -365,19 +481,32 @@
           return;
         }
         const host2 = new URL(safe).hostname;
-        if (REFUSES_FRAMING.test(host2)) {
-          playerHost.innerHTML = `
-            <div class="alert alert-info mb-0 small">
-              <i class="bi bi-shield-lock me-1"></i>
-              <b>${UI.safeHtml(host2)}</b> does not allow pages to be shown inside another
-              site, so its content cannot appear here. Open it in a new tab to read it -
-              everything else on this page keeps working.
-            </div>
-            ${chrome(title, host2, safe)}`;
-          bindHide();
-          if (quiz) quiz.record("DOC", title || "Website", safe);
-          return;
-        }
+        
+if (REFUSES_FRAMING.test(host2)) {
+  playerHost.innerHTML = `
+    <div class="alert alert-info mb-0 small">
+      <i class="bi bi-info-circle me-1"></i>
+      This website cannot be displayed inside SmartLearn.
+      Click below to continue learning.
+    </div>
+    <div class="mt-2">
+      <button type="button" class="btn btn-primary"
+              id="open-learning-resource">
+        Open learning resource
+      </button>
+    </div>
+    ${chrome(title, host2, safe)}`;
+
+  playerHost.querySelector("#open-learning-resource")
+    .addEventListener("click", () => {
+      window.location.href = safe;
+    });
+
+  bindHide();
+  if (quiz) quiz.record("DOC", title || "Website", safe);
+  return;
+}
+
         playerHost.innerHTML = `
           <div class="learn-frame-wrap mb-2">
             <iframe class="learn-frame" id="site-frame" src="${attr(safe)}"
@@ -385,7 +514,13 @@
                     referrerpolicy="strict-origin-when-cross-origin"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowfullscreen></iframe>
+                    
           </div>
+          <div class="learn-frame-wrap mb-2">
+    <a href="${attr(safe)}" target="_self">
+        Open learning resource
+    </a>
+</div>
           ${chrome(title, host2, safe)}`;
         bindHide();
         // A site that blocks framing never fires load; say so instead of

@@ -21,11 +21,6 @@ public interface AiServiceClient {
     Map<String, Object> explainLime(Map<String, Object> features);
 
     /**
-     * Requests recommendation list from the AI engine.
-     */
-    Map<String, Object> recommend(Map<String, Object> context);
-
-    /**
      * Requests AI-generated study plan.
      */
     Map<String, Object> generatePlan(Map<String, Object> context);
@@ -65,4 +60,20 @@ public interface AiServiceClient {
      *         readable {@code message} when nothing could be read. Never null.
      */
     Map<String, Object> extractContent(String url, String kind, Integer maxSeconds);
+
+    /**
+     * Writes a short, W3Schools-style lesson for a topic: a title, a summary and
+     * a handful of sections (heading, body, optional code example, optional
+     * note), together with a few inline practice questions.
+     *
+     * @param topic       the topic to explain, e.g. "Binary Search"
+     * @param subject     the subject the topic belongs to, used for context
+     * @param difficulty  BEGINNER, INTERMEDIATE or ADVANCED
+     * @param description the topic description, when one is stored, so the lesson
+     *                    stays on what the syllabus actually covers
+     * @return a map carrying {@code title}, {@code summary},
+     *         {@code sections}, {@code questions} and {@code provider}. Never null.
+     */
+    Map<String, Object> generateLesson(String topic, String subject, String difficulty,
+                                       String description);
 }

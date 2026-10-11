@@ -236,15 +236,7 @@ a:hover { color: var(--primary-dark); }
 }
 .menu-toggle { display: none; }
 
-/* Learn module */
-.learn-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.85rem;
-}
+/* Embedded resource frame (My Subjects topic panel) */
 .learn-frame-wrap {
   position: relative;
   background: var(--card, #fff);
@@ -272,9 +264,6 @@ a:hover { color: var(--primary-dark); }
   background: var(--bg);
   border-top: 1px solid var(--border);
 }
-.learn-hint { font-size: 0.78rem; margin: 0.6rem 0 0.9rem; }
-.learn-frame-wrap .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; }
-.learn-frame-wrap .empty-state .bi { font-size: 2.5rem; }
 .video-card {
   background: transparent;
   border: 1px solid var(--border);
@@ -290,4 +279,41 @@ a:hover { color: var(--primary-dark); }
 
 @media (max-width: 576px) {
   .learn-frame-wrap { min-height: 220px; }
+}
+
+/* ============ Website lesson (W3Schools-style) ============ */
+.lesson-panel { animation: fadeUp 0.3s ease; }
+.lesson-section { padding: 0.85rem 0; border-bottom: 1px dashed var(--border); }
+.lesson-section:last-of-type { border-bottom: none; }
+.lesson-heading { font-weight: 700; color: var(--primary); margin-bottom: 0.4rem; }
+.lesson-body { color: var(--text); font-size: 0.92rem; line-height: 1.6; }
+.lesson-code {
+  background: #1e1e2e; color: #e6e6f0; border-radius: 10px;
+  padding: 0.85rem 1rem; font-size: 0.82rem; overflow-x: auto;
+  margin: 0 0 0.6rem; border: 1px solid #2c2c40;
+}
+.lesson-code code { color: inherit; white-space: pre; }
+.lesson-note {
+  background: rgba(253, 203, 110, 0.18); color: #8a5a00;
+  border-left: 4px solid var(--warning); border-radius: 6px;
+  padding: 0.55rem 0.75rem; font-size: 0.83rem;
+}
+.lesson-q {
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 0.75rem 0.85rem; margin-bottom: 0.75rem;
+}
+.lesson-option {
+  text-align: left; padding: 0.5rem 0.75rem; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  font-size: 0.88rem; transition: border-color 0.15s ease, background 0.15s ease;
+}
+.lesson-option:not(:disabled):hover { border-color: var(--primary); }
+.lesson-option:disabled { cursor: default; opacity: 1; }
+.lesson-option.is-correct {
+  background: rgba(46, 204, 113, 0.15); border-color: var(--secondary);
+  color: var(--secondary); font-weight: 600;
+}
+.lesson-option.is-wrong {
+  background: rgba(231, 76, 60, 0.12); border-color: var(--danger);
+  color: var(--danger);
 }

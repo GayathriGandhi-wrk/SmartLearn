@@ -1,5 +1,5 @@
 /**
- * Video picker - shared by the My Subjects topic panel and the Learn page.
+ * Video picker - shared by the My Subjects topic panel.
  *
  * YouTube retired search embeds (listType=search) in Nov 2020 and answers
  * 404/410 for them, so a topic is never framed directly. Instead we ask the
@@ -47,10 +47,12 @@
     };
   }
 
-  // enablejsapi=1 is what lets PlayerProgress read the playback position, which
-  // is how "I have learned up to here" knows where the student stopped.
-  const embedUrl = (videoId) =>
-    `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?rel=0&enablejsapi=1`;
+  // enablejsapi=1 keeps the embed scriptable, so playback can be controlled
+  // from the page instead of only through YouTube's own controls.
+   
+const embedUrl = (videoId) =>
+  `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0`;
+
 
   /** The player markup. Only ever called with a validated 11-char video ID. */
   function playerHtml(videoId, title) {

@@ -81,18 +81,6 @@ public class PredictionDto {
             int priorityRank
     ) {}
 
-    public record RecommendationDto(
-            Long recommendationId,
-            String type,
-            String title,
-            String description,
-            String resourceType,
-            String resourceUrl,
-            int priority,
-            String reason,
-            boolean viewed
-    ) {}
-
     public record ChatbotRequest(
             String message,
             String provider,

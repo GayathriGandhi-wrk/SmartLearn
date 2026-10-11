@@ -2,7 +2,7 @@
 
 A full-stack intelligent platform that predicts student academic performance using machine
 learning, detects weak areas and knowledge gaps, and generates personalized study plans,
-recommendations, adaptive tests and explainable analyses.
+adaptive tests and explainable analyses.
 
 ## Tech Stack
                               
@@ -27,7 +27,6 @@ Node.js Gateway (:3000)  ── proxy ──►  Spring Boot API (:8080)  ──
   (SPA static files)               Python AI Service (:5000)
                                    ├─ /api/predict   (Random Forest, GBM, XGBoost ensemble)
                                    ├─ /api/explain   (SHAP + LIME)
-                                   ├─ /api/recommend (content-based)
                                    ├─ /api/study-plans (schedules weak topics)
                                    └─ /api/chat      (Gemini/OpenAI/rule-based)
 ```
@@ -55,25 +54,22 @@ Node.js Gateway (:3000)  ── proxy ──►  Spring Boot API (:8080)  ──
 5. **Weak-subject & knowledge-gap detection**
    - Mastery levels per topic, priority-ranked weak subjects
 
-6. **Personalized recommendations**
-   - Videos, books, articles and practice resources targeted at weak topics
-
-7. **AI study planner**
+6. **AI study planner**
    - Weekly / daily / exam plans generated from detected gaps
 
-8. **Analytics & reporting**
+7. **Analytics & reporting**
    - Weekly/monthly trends, subject radar, difficulty distribution
    - Generated performance reports (weekly/monthly/semester/prediction)
 
-9. **Gamification**
+8. **Gamification**
    - XP points, levels, badges, streaks, leaderboard
 
-10. **AI chatbot assistant** with learning-material support
+9. **AI chatbot assistant** with learning-material support
 
-11. **Admin dashboard**
+10. **Admin dashboard**
     - Platform stats, user enable/disable, subject & question management
 
-12. **Notifications** for tests, results and recommendations
+11. **Notifications** for tests and results
 
 ## Repository Layout
 

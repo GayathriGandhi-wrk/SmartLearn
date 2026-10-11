@@ -19,10 +19,10 @@ flowchart LR
     A[<b>ADMIN</b><br/>external entity] <-->|manage users, subjects,<br/>questions, reports| SYS
     EM[<b>EMAIL SERVICE</b><br/>external entity] <-->|OTP verify account,<br/>reset password| SYS
 
-    subgraph SYS[<b>AI-POWERED STUDENT PERFORMANCE</b><br/>Prediction · Adaptive Tests · Recommendations ·<br/>Study Plans · Analytics · Chatbot · Gamification]
+    subgraph SYS[<b>AI-POWERED STUDENT PERFORMANCE</b><br/>Prediction · Adaptive Tests ·<br/>Study Plans · Analytics · Chatbot · Gamification]
     end
 
-    S ---|prediction + SHAP/LIME explanation,<br/>questions, recommendations,<br/>study plans, reports, notifications| SYS
+    S ---|prediction + SHAP/LIME explanation,<br/>questions,<br/>study plans, reports, notifications| SYS
 ```
 
 **External entities**
@@ -38,7 +38,7 @@ flowchart LR
 | Direction | Flow |
 |-----------|------|
 | Student → System | credentials, profile updates, test answers, chat messages, practice submissions |
-| System → Student | predictions + SHAP/LIME explanations, adaptive questions, recommendations, study plans, reports, notifications |
+| System → Student | predictions + SHAP/LIME explanations, adaptive questions, study plans, reports, notifications |
 | Admin → System | admin credentials, content-management data, user moderation |
 | System → Email | OTP verification / password-reset codes |
 
@@ -47,7 +47,7 @@ flowchart LR
 ## DFD Level 1 — System Decomposition
 
 The system decomposes into nine processes. All persistent data lives in **MySQL 8**
-(D1–D14). The **Python AI service** owns prediction, explainability, recommendations,
+(D1–D13). The **Python AI service** owns prediction, explainability,
 study-planning and the chatbot (processes P3, P5, P6, P9).
 
 ```mermaid
@@ -72,24 +72,23 @@ flowchart TB
     P5 --> D7[(D7 weak_subjects)]
     P5 --> D8[(D8 knowledge_gap)]
 
-    P9[P9 · Study Plans &<br/>Recommendations · AI]
-    P9 --> D9[(D9 recommendations)]
-    P9 --> D10[(D10 study_plans)]
+    P9[P9 · Study Plans · AI]
+    P9 --> D9[(D9 study_plans)]
 
     P6[P6 · AI Chatbot<br/>Gemini/OpenAI/rule]
-    P6 --> D13[(D13 chat_history)]
+    P6 --> D12[(D12 chat_history)]
 
     P7[P7 · Analytics, Reports<br/>& Question Bank · Spring]
-    P7 --> D11[(D11 reports)]
-    P7 --> D12[(D12 notifications)]
+    P7 --> D10[(D10 reports)]
+    P7 --> D11[(D11 notifications)]
     P7 --> D3
 
     P8[P8 · Gamification<br/>XP, badges, leaderboard]
-    P8 --> D14[(D14 xp / badges / streaks)]
+    P8 --> D13[(D13 xp / badges / streaks)]
 
     P7 -->|trends, PDF reports| S
     P8 -->|levels, badges, leaderboard| S
-    P9 -->|resources, schedule| S
+    P9 -->|schedule| S
     P6 -->|answers| S
     P5 -->|priority weak subjects| S
 ```
@@ -105,9 +104,9 @@ flowchart TB
 | P6 | AI Chatbot — Gemini → OpenAI → rule-based fallback | Python AI |
 | P7 | Analytics, Reports & Question Bank — trends, PDF reports, 3,000-MCQ bank | Spring Boot |
 | P8 | Gamification + Notifications — XP, levels, badges, streaks, leaderboard | Spring Boot |
-| P9 | Study Plans & Recommendations — content-based resources, day-by-day planner | Python AI |
+| P9 | Study Plans — day-by-day planner from detected gaps | Python AI |
 
-**Data stores (MySQL 8, 20 tables)**
+**Data stores (MySQL 8, 25 tables)**
 
 | Store | Content |
 |-------|---------|
@@ -119,12 +118,11 @@ flowchart TB
 | D6  | predictions (model, score, risk, confidence, feature importance JSON) |
 | D7  | weak_subjects (weakness score, priority rank) |
 | D8  | knowledge_gap (mastery, gap level, recommended hours) |
-| D9  | recommendations (resource, type, reason, viewed) |
-| D10 | study_plans + study_plan_tasks |
-| D11 | reports (weekly/monthly/semester/prediction, PDF url) |
-| D12 | notifications |
-| D13 | chat_history |
-| D14 | badges, student_badges, rewards (XP log) |
+| D9  | study_plans + study_plan_sessions |
+| D10 | reports (weekly/monthly/semester/prediction, PDF url) |
+| D11 | notifications |
+| D12 | chat_history |
+| D13 | badges, student_badges, rewards (XP log) |
 
 ---
 
@@ -137,7 +135,7 @@ sequenceDiagram
     participant S as Student (Browser)
     participant N as Node Gateway :3000
     participant B as Spring Boot :8080 (P4)
-    participant M as MySQL (D2–D5, D14)
+    participant M as MySQL (D2–D5, D13)
     participant A as Python AI :5000 (P3)
 
     S->>N: POST /api/tests/start (JWT)

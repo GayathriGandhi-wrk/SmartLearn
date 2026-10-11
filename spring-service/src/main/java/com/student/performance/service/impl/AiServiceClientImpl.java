@@ -47,11 +47,6 @@ public class AiServiceClientImpl implements AiServiceClient {
     }
 
     @Override
-    public Map<String, Object> recommend(Map<String, Object> context) {
-        return post("/api/recommend", context);
-    }
-
-    @Override
     public Map<String, Object> generatePlan(Map<String, Object> context) {
         return post("/api/planner", context);
     }
@@ -94,6 +89,19 @@ public class AiServiceClientImpl implements AiServiceClient {
         // Reading a page can be slow, and the caller waits on it before it can
         // generate anything, so it gets longer than a model call would.
         return post("/api/extract-content", body, Duration.ofSeconds(45));
+    }
+
+    @Override
+    public Map<String, Object> generateLesson(String topic, String subject, String difficulty,
+                                              String description) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("topic", topic == null ? "" : topic);
+        body.put("subject", subject == null ? "" : subject);
+        body.put("difficulty", difficulty == null || difficulty.isBlank() ? "BEGINNER" : difficulty);
+        body.put("description", description == null ? "" : description);
+        // Writing a lesson is a larger completion than a chat reply, so it gets
+        // more room than the default thirty seconds.
+        return post("/api/lesson", body, Duration.ofSeconds(45));
     }
 
     private Map<String, Object> post(String path, Map<String, Object> body) {

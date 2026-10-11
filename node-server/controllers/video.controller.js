@@ -1,5 +1,5 @@
 /**
- * Video controller - powers the Learn module's "choose a video" step.
+ * Video controller - powers the topic panel's "choose a video" step.
  *
  * YouTube does not allow search results to be embedded, so the gateway looks up
  * real video IDs here and the frontend embeds only the one the student picks.

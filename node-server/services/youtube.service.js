@@ -1,7 +1,7 @@
 /**
  * YouTube Data API service.
  *
- * The Learn module needs a real video ID for every lesson, because YouTube
+ * The topic panel needs a real video ID for every lesson, because YouTube
  * dropped support for search embeds (listType=search) in November 2020 and now
  * answers 404/410 for them. Google's documented replacement is exactly this:
  * call search.list, then embed the video the student picks.

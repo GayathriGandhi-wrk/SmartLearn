@@ -29,9 +29,9 @@
         │ JPA            │ REST (AiServiceClient, 30s timeout)
 ┌───────▼────────┐  ┌────▼────────────────┐
 │  MySQL 8       │  │  Python Flask :5000 │
-│  24 tables     │  │  - predict/explain/ │
-│  triggers/proc │  │    recommend/chat   │
-└────────────────┘  │    chat             │
+│  23 tables     │  │  - predict/explain/ │
+│  triggers/proc │  │    planner/chat     │
+└────────────────┘  │                     │
                     └─────────────────────┘
 ```
 
@@ -71,7 +71,6 @@
 - `predictions` (model, grade, score, risk, confidence, feature importance JSON)
 - `weak_subjects` (weakness score, marks, attendance, priority rank)
 - `knowledge_gap` (mastery, gap level, recommended hours)
-- `recommendations` (type, resource, priority, reason, viewed)
 - `study_plans` + `study_plan_tasks`
 
 ### Engagement
@@ -115,8 +114,7 @@ controller → service (interface + impl) → repository → entity
   Decision Tree on a synthetic dataset (2,000 rows) generated at first boot; ensemble
   prediction + confidence = agreement.
 - `explainability.py` — `Explainer` returns SHAP and LIME contributions per feature.
-- `recommendation.py` — `RecommendationEngine` maps weak topics to curated resources;
-  `StudyPlanner` builds a day-by-day schedule from gaps.
+- `study_planner.py` — `StudyPlanner` builds a day-by-day schedule from gaps.
 - `chatbot.py` — `ChatbotService` tries Gemini, then OpenAI, then a rule-based fallback.
 
 ## Security notes
