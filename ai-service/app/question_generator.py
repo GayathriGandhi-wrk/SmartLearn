@@ -22,6 +22,12 @@ logger = logging.getLogger("question_generator")
 
 DIFFICULTIES = ("BEGINNER", "INTERMEDIATE", "ADVANCED")
 
+# Question shapes the generator can produce. MCQ is the default and the only
+# shape used for inline lesson practice; the learned-check test asks for all
+# three so a student is tested with a mix of objective and written answers.
+QUESTION_TYPES = ("MCQ", "FILL_BLANK", "SHORT_ANSWER")
+MIXED_TYPES = ("MCQ", "FILL_BLANK", "SHORT_ANSWER")
+
 # How much of the supplied content goes into the prompt. A whole lecture is far
 # more than enough to write twenty questions from, and an unbounded transcript
 # only dilutes the model and eats its context.
@@ -173,7 +179,25 @@ FALLBACK_TEMPLATES = [
     ),
 ]
 
-SYSTEM_PROMPT = (
+# Offline fill-in-the-blank templates: (sentence with a blank, exact answer).
+FALLBACK_FILL = [
+    ("Complete the sentence: the subject that studies {topic} is ___.", "{subject}"),
+    ("Complete: a student masters {topic} mainly by practising ___ on it.", "problems"),
+    ("The lesson topic being tested by this question is ___.", "{topic}"),
+    ("Complete: {topic} is an important concept taught in ___.", "{subject}"),
+]
+
+# Offline short-answer templates: (question, concise model answer).
+FALLBACK_SHORT = [
+    ("Explain in one or two sentences why {topic} matters in {subject}.",
+     "{topic} is a core concept in {subject} that later topics and practical problems build on."),
+    ("Describe one way to apply {topic} to solve a problem in {subject}.",
+     "Break the problem down, choose the relevant {topic} technique, and verify the result."),
+    ("Write a short note on what {topic} means.",
+     "{topic} is a core concept in {subject} that students must understand to apply it effectively."),
+]
+
+MCQ_SYSTEM_PROMPT = (
     "You write exam-quality multiple choice questions for engineering students. "
     "Return ONLY a JSON array. Every element must be an object with exactly these keys: "
     '"question_text" (string), "option_a", "option_b", "option_c", "option_d" (strings), '
@@ -182,6 +206,43 @@ SYSTEM_PROMPT = (
     "Exactly one option must be correct. Keep options concise and of similar length. "
     "Do not number the questions and do not wrap the JSON in markdown fences."
 )
+
+
+def system_prompt(types) -> str:
+    """The instructions for the model, narrowed to the question shapes asked for."""
+    types = list(types or ["MCQ"])
+    if types == ["MCQ"]:
+        return MCQ_SYSTEM_PROMPT
+
+    lines = [
+        "You write exam-quality questions for engineering students.",
+        "Return ONLY a JSON array, with no markdown fences.",
+        "Every element must be an object with a \"type\" key set to one of: "
+        + ", ".join(types) + ".",
+        "Every element also has \"question_text\" (string), \"explanation\" (string) "
+        "and \"difficulty\" (one of BEGINNER, INTERMEDIATE, ADVANCED).",
+    ]
+    if "MCQ" in types:
+        lines.append(
+            "For a \"MCQ\": also include \"option_a\", \"option_b\", \"option_c\", "
+            "\"option_d\" (strings) and \"correct_answer\" (one of A, B, C, D). "
+            "Exactly one option is correct; keep options concise and of similar length.")
+    if "FILL_BLANK" in types:
+        lines.append(
+            "For a \"FILL_BLANK\": write the sentence in \"question_text\" with exactly "
+            "one blank written as ____, and put the exact missing word or very short "
+            "phrase in \"correct_text\". Never include options.")
+    if "SHORT_ANSWER" in types:
+        lines.append(
+            "For a \"SHORT_ANSWER\": ask an open question in \"question_text\" and give "
+            "a concise model answer of one or two sentences in \"correct_text\". "
+            "Never include options.")
+    lines.append("Do not number the questions. Match each question to its requested type.")
+    return " ".join(lines)
+
+
+# Backwards-compatible alias for callers that still import the MCQ prompt.
+SYSTEM_PROMPT = MCQ_SYSTEM_PROMPT
 
 
 def normalize(text) -> str:
@@ -209,7 +270,8 @@ class QuestionGeneratorService:
     def generate(self, topic: str, subject: str = "", resource_title: str = "",
                  difficulty: str = "BEGINNER", count: int = 5,
                  avoid: list = None, provider: str = None,
-                 concept: str = "", source_content: str = "") -> dict:
+                 concept: str = "", source_content: str = "",
+                 types: list = None) -> dict:
         topic = (topic or "this topic").strip()
         subject = (subject or "").strip()
         resource_title = (resource_title or "").strip()
@@ -221,6 +283,7 @@ class QuestionGeneratorService:
         if difficulty not in DIFFICULTIES:
             difficulty = "BEGINNER"
         count = max(1, min(int(count or 5), MAX_QUESTIONS))
+        types = self._normalise_types(types)
         avoid_norm = {normalize(a) for a in (avoid or []) if a}
 
         provider = (provider or self.provider).lower()
@@ -230,30 +293,72 @@ class QuestionGeneratorService:
         if provider in ("gemini", "openai") and self._try_ai(provider, topic, subject,
                                                              resource_title, difficulty,
                                                              count, avoid_norm, concept,
-                                                             source_content):
+                                                             source_content, types):
             questions = self._last_result
             used_provider = provider
 
         if len(questions) < count:
             questions.extend(self._fallback(topic, subject, difficulty,
-                                            count - len(questions), avoid_norm))
+                                            count - len(questions), avoid_norm, types))
             if questions and used_provider == provider:
                 used_provider = f"{provider}+template"
 
         unique = self._dedupe(questions, avoid_norm)
+        # When a mix was asked for, make sure every requested shape is present
+        # even if the model returned only multiple-choice questions.
+        unique = self._ensure_types(unique, topic, subject, difficulty, avoid_norm, types, count)
+        unique = self._dedupe(unique, avoid_norm)
         return {
             "questions": unique[:count],
             "provider": used_provider,
             "available": bool(questions),
             "topic": topic,
             "difficulty": difficulty,
+            "types": types,
             "grounded": bool(source_content),
         }
+
+    @staticmethod
+    def _normalise_types(types) -> list:
+        if not types:
+            return ["MCQ"]
+        if isinstance(types, str):
+            types = [types]
+        clean = []
+        for item in types:
+            name = str(item or "").strip().upper().replace("-", "_").replace(" ", "_")
+            if name in QUESTION_TYPES and name not in clean:
+                clean.append(name)
+        return clean or ["MCQ"]
+
+    @staticmethod
+    def _type_counts(count: int, types: list) -> dict:
+        """How many of each shape to aim for, giving every shape a fair share."""
+        types = list(types or ["MCQ"])
+        if types == ["MCQ"]:
+            return {"MCQ": count}
+        base = {t: 1 for t in types}
+        extra = count - len(types)
+        if extra > 0:
+            weights = {"MCQ": 3, "FILL_BLANK": 1, "SHORT_ANSWER": 1}
+            order = [t for t in MIXED_TYPES if t in types]
+            total = sum(weights[t] for t in order) or 1
+            raw = {t: extra * weights[t] / total for t in order}
+            floors = {t: int(raw[t]) for t in order}
+            remainder = extra - sum(floors.values())
+            ranked = sorted(order, key=lambda t: raw[t] - floors[t], reverse=True)
+            for t in ranked[:remainder]:
+                floors[t] += 1
+            for t in order:
+                base[t] += floors[t]
+        return base
 
     # ------------------------------------------------------------------ #
     def _try_ai(self, provider: str, topic: str, subject: str, resource_title: str,
                 difficulty: str, count: int, avoid_norm: set,
-                concept: str = "", source_content: str = "") -> bool:
+                concept: str = "", source_content: str = "",
+                types: list = None) -> bool:
+        types = self._normalise_types(types)
         key = self.gemini_key if provider == "gemini" else self.openai_key
         if not self._has_real_key(key):
             logger.info("%s key not configured for question generation; using templates.", provider.upper())
@@ -303,46 +408,53 @@ class QuestionGeneratorService:
                       "concept above alone and keep the questions to the basics.\n")
 
         focus += f"Difficulty: {difficulty}\nProduce {count} distinct questions."
+        if types != ["MCQ"]:
+            wanted = self._type_counts(count, types)
+            mix = ", ".join(f"{n} of type {t}" for t, n in wanted.items())
+            focus += (f"\nUse exactly this mix: {mix}. "
+                      "Every question must carry its own \"type\" value.")
         prompt = f"{focus}{avoid_hint}"
 
+        system = system_prompt(types)
         try:
             if provider == "gemini":
-                self._last_result = self._gemini(prompt)
+                self._last_result = self._gemini(prompt, system, types)
             else:
-                self._last_result = self._openai(prompt)
+                self._last_result = self._openai(prompt, system, types)
             return bool(self._last_result)
         except Exception as exc:
             logger.warning("Question generation via %s failed: %s", provider, exc)
             return False
 
-    def _gemini(self, prompt: str) -> list:
+    def _gemini(self, prompt: str, system: str, types: list) -> list:
         from google import genai
         client = genai.Client(api_key=self.gemini_key)
         response = client.models.generate_content(
             model=self.model,
-            contents=f"{SYSTEM_PROMPT}\n\n{prompt}",
+            contents=f"{system}\n\n{prompt}",
             config={"response_mime_type": "application/json"},
         )
-        return self._parse(response.text)
+        return self._parse(response.text, types)
 
-    def _openai(self, prompt: str) -> list:
+    def _openai(self, prompt: str, system: str, types: list) -> list:
         from openai import OpenAI
         client = OpenAI(api_key=self.openai_key)
         response = client.chat.completions.create(
             model=self.openai_model,
             messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
             ],
             temperature=1.0,
             max_tokens=2000,
             response_format={"type": "json_object"},
         )
-        return self._parse(response.response_format and response.choices[0].message.content)
+        return self._parse(response.response_format and response.choices[0].message.content, types)
 
     # ------------------------------------------------------------------ #
-    def _parse(self, raw: str) -> list:
-        """Parse and validate whatever the model returned into clean MCQs."""
+    def _parse(self, raw: str, types: list = None) -> list:
+        """Parse and validate whatever the model returned into clean questions."""
+        allowed = self._normalise_types(types)
         if not raw:
             return []
         text = raw.strip()
@@ -368,52 +480,90 @@ class QuestionGeneratorService:
 
         cleaned = []
         for row in data:
-            item = self._validate(row)
+            item = self._validate(row, allowed)
             if item:
                 cleaned.append(item)
         return cleaned
 
-    def _validate(self, row) -> dict:
+    def _validate(self, row, allowed=("MCQ",)) -> dict:
         if not isinstance(row, dict):
             return None
-        try:
-            text = str(row.get("question_text") or row.get("question") or "").strip()
-            options = {k: str(row.get(f"option_{k.lower()}") or "").strip()
-                       for k in ("A", "B", "C", "D")}
-            answer = str(row.get("correct_answer") or "").strip().upper()[:1]
-        except Exception:
+        allowed = self._normalise_types(allowed)
+        qtype = str(row.get("type") or row.get("question_type") or "MCQ").strip().upper()
+        qtype = qtype.replace("-", "_").replace(" ", "_")
+        if qtype not in QUESTION_TYPES:
+            qtype = "MCQ"
+        # The lesson practice list is MCQ-only; reject anything else so an
+        # inline exercise never turns into a written question it cannot grade.
+        if allowed == ["MCQ"] and qtype != "MCQ":
             return None
 
-        if not text or answer not in ("A", "B", "C", "D"):
-            return None
-        if not all(options.values()):
-            return None
-        if len({v.lower() for v in options.values()}) != 4:
-            return None
-        if not options[answer]:
+        text = str(row.get("question_text") or row.get("question") or "").strip()
+        if not text:
             return None
 
         difficulty = str(row.get("difficulty") or "BEGINNER").strip().upper()
         if difficulty not in DIFFICULTIES:
             difficulty = "BEGINNER"
 
+        if qtype == "MCQ":
+            try:
+                options = {k: str(row.get(f"option_{k.lower()}") or "").strip()
+                           for k in ("A", "B", "C", "D")}
+                answer = str(row.get("correct_answer") or "").strip().upper()[:1]
+            except Exception:
+                return None
+            if answer not in ("A", "B", "C", "D"):
+                return None
+            if not all(options.values()):
+                return None
+            if len({v.lower() for v in options.values()}) != 4:
+                return None
+            return {
+                "question_text": text[:1000],
+                "option_a": options["A"][:500],
+                "option_b": options["B"][:500],
+                "option_c": options["C"][:500],
+                "option_d": options["D"][:500],
+                "correct_answer": answer,
+                "question_type": "MCQ",
+                "explanation": str(row.get("explanation") or "").strip()[:1000],
+                "difficulty": difficulty,
+            }
+
+        correct_text = str(row.get("correct_text") or "").strip()
+        if not correct_text:
+            return None
         return {
             "question_text": text[:1000],
-            "option_a": options["A"][:500],
-            "option_b": options["B"][:500],
-            "option_c": options["C"][:500],
-            "option_d": options["D"][:500],
-            "correct_answer": answer,
+            "correct_text": correct_text[:500],
+            "question_type": qtype,
             "explanation": str(row.get("explanation") or "").strip()[:1000],
             "difficulty": difficulty,
         }
 
     # ------------------------------------------------------------------ #
     def _fallback(self, topic: str, subject: str, difficulty: str,
-                  needed: int, avoid_norm: set) -> list:
-        """Deterministic template questions, rotated so repeats are unlikely."""
+                  needed: int, avoid_norm: set, types: list = None) -> list:
+        """Deterministic templates for each requested shape, rotated so repeats are unlikely."""
         if needed <= 0:
             return []
+        types = self._normalise_types(types)
+        counts = self._type_counts(needed, types)
+        out = []
+        if counts.get("MCQ"):
+            out.extend(self._fallback_mcq(topic, subject, difficulty,
+                                          counts["MCQ"], avoid_norm))
+        if counts.get("FILL_BLANK"):
+            out.extend(self._fallback_fill(topic, subject, difficulty,
+                                           counts["FILL_BLANK"], avoid_norm))
+        if counts.get("SHORT_ANSWER"):
+            out.extend(self._fallback_short(topic, subject, difficulty,
+                                            counts["SHORT_ANSWER"], avoid_norm))
+        return out
+
+    def _fallback_mcq(self, topic: str, subject: str, difficulty: str,
+                      needed: int, avoid_norm: set) -> list:
         subject = subject or "the subject"
         out = []
         span = len(FALLBACK_TEMPLATES)
@@ -427,21 +577,92 @@ class QuestionGeneratorService:
                 continue
             correct = correct_t.format(topic=topic, subject=subject)
             wrongs = [w.format(topic=topic, subject=subject) for w in wrong_t]
-            for wrong in wrongs:
-                if normalize(wrong) == normalize(correct):
-                    return out
+            if any(normalize(wrong) == normalize(correct) for wrong in wrongs):
+                return out
             # Rotate the correct answer so it is not always A.
             shift = (offset + i) % 4
             order = [correct] + wrongs
             options = order[-shift:] + order[:-shift] if shift else order
             letters = ("A", "B", "C", "D")
-            payload = {"question_text": question, "explanation": correct}
+            payload = {"question_text": question, "explanation": correct,
+                       "question_type": "MCQ"}
             for letter, value in zip(letters, options):
                 payload[f"option_{letter.lower()}"] = value
             payload["correct_answer"] = letters[options.index(correct)]
             payload["difficulty"] = difficulty
             out.append(payload)
         return out
+
+    def _fallback_fill(self, topic: str, subject: str, difficulty: str,
+                       needed: int, avoid_norm: set) -> list:
+        subject = subject or "the subject"
+        out = []
+        span = len(FALLBACK_FILL)
+        offset = sum(ord(c) for c in (topic + difficulty)) % span
+        for i in range(span * 3):
+            if len(out) >= needed:
+                break
+            question_t, answer_t = FALLBACK_FILL[(offset + i) % span]
+            question = question_t.format(topic=topic, subject=subject)
+            if normalize(question) in avoid_norm:
+                continue
+            answer = answer_t.format(topic=topic, subject=subject)
+            out.append({
+                "question_text": question,
+                "correct_text": answer,
+                "question_type": "FILL_BLANK",
+                "explanation": f"The blank is filled by: {answer}.",
+                "difficulty": difficulty,
+            })
+        return out
+
+    def _fallback_short(self, topic: str, subject: str, difficulty: str,
+                        needed: int, avoid_norm: set) -> list:
+        subject = subject or "the subject"
+        out = []
+        span = len(FALLBACK_SHORT)
+        offset = sum(ord(c) for c in (topic + difficulty)) % span
+        for i in range(span * 3):
+            if len(out) >= needed:
+                break
+            question_t, answer_t = FALLBACK_SHORT[(offset + i) % span]
+            question = question_t.format(topic=topic, subject=subject)
+            if normalize(question) in avoid_norm:
+                continue
+            answer = answer_t.format(topic=topic, subject=subject)
+            out.append({
+                "question_text": question,
+                "correct_text": answer,
+                "question_type": "SHORT_ANSWER",
+                "explanation": "A good answer covers: " + answer,
+                "difficulty": difficulty,
+            })
+        return out
+
+    def _ensure_types(self, questions: list, topic: str, subject: str, difficulty: str,
+                      avoid_norm: set, types: list, count: int) -> list:
+        """Guarantee every requested shape appears, even if the model ignored it."""
+        types = self._normalise_types(types)
+        if len(types) <= 1:
+            return questions
+        present = {q.get("question_type", "MCQ") for q in questions}
+        missing = [t for t in types if t not in present]
+        if not missing:
+            return questions
+        seen = avoid_norm | {normalize(q.get("question_text")) for q in questions}
+        for qtype in missing:
+            extra = self._fallback(topic, subject, difficulty, 1, seen, [qtype])
+            if not extra:
+                continue
+            if len(questions) >= count:
+                # Drop the last multiple-choice question so the batch keeps its size.
+                for i in range(len(questions) - 1, -1, -1):
+                    if questions[i].get("question_type", "MCQ") == "MCQ":
+                        questions.pop(i)
+                        break
+            questions.append(extra[0])
+            seen.add(normalize(extra[0].get("question_text")))
+        return questions
 
     def _dedupe(self, questions: list, avoid_norm: set) -> list:
         seen = set()

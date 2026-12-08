@@ -67,7 +67,14 @@
           history: history.slice(-10),
         });
         typing.remove();
-        const reply = res.data.reply || "I'm not sure how to answer that. Could you rephrase?";
+        // Spring wraps every response in ApiResponse: { success, message, data }.
+        // Accept a bare chatbot payload too, in case that wrapper is removed later.
+        const envelope = res && res.data ? res.data : {};
+        const body = envelope.data && typeof envelope.data === "object" ? envelope.data : envelope;
+        const reply = String(body.reply || "").trim();
+        if (!reply) {
+          throw new Error(body.message || envelope.message || "The assistant returned an empty reply.");
+        }
         addMessage(reply, "bot");
         history.push({ role: "user", content: text });
         history.push({ role: "assistant", content: reply });

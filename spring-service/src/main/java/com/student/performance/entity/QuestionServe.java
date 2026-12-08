@@ -8,18 +8,22 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
+/**
+ * Records that a question has been handed to a student by the topic-learning
+ * flow, so the same question is never offered to them a second time.
+ */
 @Entity
-@Table(name = "practice_questions")
+@Table(name = "question_serves")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-public class PracticeQuestion {
+public class QuestionServe {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "practice_id")
-    private Long practiceId;
+    @Column(name = "serve_id")
+    private Long serveId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "student_id", nullable = false)
@@ -29,23 +33,13 @@ public class PracticeQuestion {
     @JoinColumn(name = "question_id", nullable = false)
     private Question question;
 
-    @Column(name = "is_bookmarked", nullable = false)
-    private boolean bookmarked = false;
-
-    @Column(name = "is_solved", nullable = false)
-    private boolean solved = false;
-
-    @Column(name = "last_practiced_at")
-    private LocalDateTime lastPracticedAt;
-
-    @Column(name = "attempt_count", nullable = false)
-    private int attemptCount = 0;
-
-    @Column(name = "created_at", updatable = false)
-    private LocalDateTime createdAt;
+    @Column(name = "served_at", nullable = false)
+    private LocalDateTime servedAt;
 
     @PrePersist
     void onCreate() {
-        createdAt = LocalDateTime.now();
+        if (servedAt == null) {
+            servedAt = LocalDateTime.now();
+        }
     }
 }

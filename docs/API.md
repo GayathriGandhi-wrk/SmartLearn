@@ -82,7 +82,8 @@ cannot deliver email (SMTP not configured) it echoes the code back as `devOtp`:
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/` | ✓ | List subjects (with topic/question counts) |
-| GET | `/{subjectId}/topics` | ✓ | Topics of a subject |
+| GET | `/{subjectId}/topics` | ✓ | Topics of a subject, each with the student's `completed` badge |
+| POST | `/topics/{topicId}/complete` | ✓ | Mark a topic completed (shown as a green badge in My Subjects) |
 | GET | `/performance` | ✓ | Subject performance + recent attempts |
 | POST | `/marks` | ✓ | Submit marks/attendance for prediction features |
 
@@ -98,10 +99,6 @@ cannot deliver email (SMTP not configured) it echoes the code back as `devOtp`:
 | POST | `/` | ✓ | Create question |
 | PUT | `/{questionId}` | ✓ | Update question |
 | DELETE | `/{questionId}` | ✓ | Delete question |
-| GET | `/practice/daily` | ✓ | Daily practice set |
-| POST | `/{questionId}/bookmark` | ✓ | Toggle bookmark |
-| GET | `/bookmarks` | ✓ | Bookmarked questions |
-| POST | `/{questionId}/attempt` | ✓ | `selectedAnswer, timeTakenSec` |
 
 ---
 
@@ -113,6 +110,7 @@ cannot deliver email (SMTP not configured) it echoes the code back as `devOtp`:
 | GET | `/active` | ✓ | Current active test |
 | POST | `/{testId}/submit` | ✓ | `{ answers: [{ testQuestionId, selectedAnswer, timeTakenSec }] }` |
 | GET | `/{testId}/result` | ✓ | Detailed result (correct answer, explanation per question) |
+| POST | `/{testId}/weakness-summary` | ✓ | AI-written, encouraging weakness summary for that result |
 | GET | `/history` | ✓ | Test history |
 
 ---
@@ -216,6 +214,7 @@ Not exposed to the browser; called internally by Spring. For manual testing:
 | POST | `/api/explain/lime` | LIME contributions |
 | POST | `/api/planner` | `{ knowledge_gaps, total_hours }` |
 | POST | `/api/chat` | `{ message, provider? }` |
+| POST | `/api/weakness-summary` | `{ title, percentage, grade, ...counts, difficulty_breakdown: [...], questions: [...] }` |
 
 ### Prediction feature vector (12 features)
 

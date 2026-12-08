@@ -68,87 +68,13 @@
         </div>
       </div>
 
-      <div class="row g-3" id="setup-screen">
-        <div class="col-lg-5">
-          <div class="card p-4 mb-3" id="resume-box" style="display:none;">
-            <h6 class="fw-bold mb-1"><i class="bi bi-arrow-counterclockwise me-2 text-primary"></i>Test in progress</h6>
-            <div class="text-muted small mb-3" id="resume-detail"></div>
-            <button class="btn btn-primary btn-sm w-100" id="resume-btn">
-              <i class="bi bi-play-circle me-1"></i>Resume test
-            </button>
-          </div>
-          <div class="card p-4">
-            <h5 class="fw-bold mb-1"><i class="bi bi-magic me-2"></i>Adaptive Test</h5>
-            <p class="text-muted small mb-4">Questions adapt to your ability in real-time. Complete the test to unlock detailed analysis.</p>
-            <form id="test-setup-form">
-              <div class="mb-3">
-                <label class="form-label">Subject <span class="text-danger">*</span></label>
-                <select class="form-select" name="subjectId" id="subject-select" required>
-                  <option value="">Select a subject</option>
-                </select>
-              </div>
-              <div class="mb-3">
-                <label class="form-label">Topic <span class="text-danger">*</span></label>
-                <select class="form-select" name="topicId" id="topic-select" required disabled>
-                  <option value="">Select a subject first</option>
-                </select>
-              </div>
-              <div class="mb-3">
-                <label class="form-label">Level <span class="text-danger">*</span></label>
-                <select class="form-select" name="difficulty" id="difficulty-select" required>
-                  <option value="">Select a level</option>
-                  <option value="BEGINNER">Beginner</option>
-                  <option value="INTERMEDIATE">Intermediate</option>
-                  <option value="ADVANCED">Advanced</option>
-                </select>
-              </div>
-              <div class="mb-3">
-                <label class="form-label">Number of questions</label>
-                <select class="form-select" name="numberOfQuestions">
-                  <option value="10">10 questions</option>
-                  <option value="20" selected>20 questions</option>
-                  <option value="30">30 questions</option>
-                </select>
-              </div>
-              <div class="mb-3">
-                <label class="form-label">Duration</label>
-                <select class="form-select" name="durationMinutes">
-                  <option value="10">10 minutes</option>
-                  <option value="20" selected>20 minutes</option>
-                  <option value="30">30 minutes</option>
-                </select>
-              </div>
-              <div class="mb-3">
-                <label class="form-label">Test type</label>
-                <select class="form-select" name="testType">
-                  <option value="ADAPTIVE" selected>Adaptive</option>
-                  <option value="PRACTICE">Practice</option>
-                  <option value="CHAPTER">Chapter</option>
-                  <option value="FINAL">Final</option>
-                </select>
-              </div>
-              <div class="mb-3">
-                <label class="form-label">Title <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" name="title" placeholder="e.g. Midterm Practice" required />
-              </div>
-              <button type="submit" class="btn btn-primary w-100 py-2"><i class="bi bi-play-fill me-2"></i>Start Test</button>
-            </form>
-          </div>
-        </div>
-        <div class="col-lg-7">
-          <div class="card p-4 h-100">
-            <h6 class="fw-bold mb-3">How adaptive tests work</h6>
-            <ol class="small mb-0" style="line-height:2;">
-              <li><b>Smart selection</b> - questions are chosen based on your past performance.</li>
-              <li><b>Per-subject scoring</b> - each subject is evaluated independently.</li>
-              <li><b>Difficulty adjusts</b> - answer correctly and the level rises; get it wrong and it adapts.</li>
-              <li><b>Auto-submit</b> - answers are saved at the end or when time runs out.</li>
-              <li><b>Detailed result</b> - see correct answers, explanations and topic breakdowns.</li>
-            </ol>
-            <div class="mt-3 p-3 rounded" style="background:rgba(139, 92, 246,0.10);">
-              <div class="small"><i class="bi bi-info-circle me-2 text-primary"></i>Your last test: <span id="last-test-info">loading...</span></div>
-            </div>
-          </div>
+      <div id="setup-screen">
+        <div class="card p-4 mb-3" id="resume-box" style="display:none;">
+          <h6 class="fw-bold mb-1"><i class="bi bi-arrow-counterclockwise me-2 text-primary"></i>Test in progress</h6>
+          <div class="text-muted small mb-3" id="resume-detail"></div>
+          <button class="btn btn-primary btn-sm" id="resume-btn">
+            <i class="bi bi-play-circle me-1"></i>Resume test
+          </button>
         </div>
       </div>
 
@@ -161,7 +87,7 @@
             <span class="text-muted small d-block mt-1" id="test-progress-label">Question 1 of 20</span>
           </div>
           <div class="d-flex align-items-center gap-3">
-            <div class="badge badge-soft" id="test-timer" style="font-size:1rem;"><i class="bi bi-stopwatch me-1"></i>20:00</div>
+            <div class="badge badge-soft" id="test-timer" style="font-size:1rem;"><i class="bi bi-stopwatch me-1"></i>30:00</div>
             <button class="btn btn-success btn-sm" id="submit-test-btn"><i class="bi bi-check2-circle me-1"></i>Submit Test</button>
           </div>
         </div>
@@ -208,6 +134,7 @@
             <div class="text-muted" style="font-size:.75rem">
               ${p.subjectName ? UI.safeHtml(p.subjectName) + " &middot; " : ""}
               ${p.questionCount} question${p.questionCount === 1 ? "" : "s"}
+              ${p.durationMinutes ? " &middot; " + p.durationMinutes + " min" : ""}
               ${p.resourceCount ? " &middot; " + p.resourceCount + " resource" + (p.resourceCount === 1 ? "" : "s") + " studied" : ""}
             </div>
           </div>
@@ -226,8 +153,10 @@
     }
 
     /**
-     * Builds the concept test and starts it. The backend decides the question
-     * count from the size of the concept, so nothing is sent but the topic.
+     * Builds the concept test and starts it. A learned check is always twenty
+     * four-option questions with thirty minutes on the clock; sending both
+     * explicitly keeps the page and the test row in agreement even if the
+     * backend defaults ever change.
      */
     async function startConceptTest(topicId, difficulty, btn) {
       const original = btn.innerHTML;
@@ -235,12 +164,14 @@
       btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparing...';
       try {
         const res = await API.post(`/topic-resources/${topicId}/questions`, {
+          count: 20,
+          durationMinutes: 30,
           difficulty: difficulty || null,
           createTest: true,
         });
         const data = (res && res.data) || {};
         if (!data.testId) {
-          UI.showToast("No unused questions are left for this topic. Try another one.", "warning");
+          UI.showToast("Could not prepare a full test for this topic. Please try again.", "warning");
           btn.disabled = false;
           btn.innerHTML = original;
           return;
@@ -259,74 +190,6 @@
         UI.showToast(e.message || "Could not start the test", "danger");
         btn.disabled = false;
         btn.innerHTML = original;
-      }
-    }
-
-    async function loadSubjects() {
-      const select = document.getElementById("subject-select");
-      try {
-        const res = await API.get("/subjects");
-        const subjects = (res.data && res.data.subjects) || res.data || [];
-        if (!Array.isArray(subjects)) throw new Error("Unexpected response");
-        subjects.forEach((s) => {
-          const opt = document.createElement("option");
-          opt.value = s.subjectId;
-          opt.textContent = `${s.subjectName}${s.subjectCode ? " (" + s.subjectCode + ")" : ""}`;
-          select.appendChild(opt);
-        });
-      } catch (e) {
-        select.innerHTML = '<option value="">Subjects unavailable</option>';
-      }
-    }
-
-    async function loadTopics() {
-      const subjectId = document.getElementById("subject-select").value;
-      const topicSelect = document.getElementById("topic-select");
-      topicSelect.innerHTML = '<option value="">Loading topics...</option>';
-      topicSelect.disabled = true;
-      if (!subjectId) {
-        topicSelect.innerHTML = '<option value="">Select a subject first</option>';
-        return;
-      }
-      try {
-        const res = await API.get(`/subjects/${subjectId}/topics`);
-        const topics = (res.data && res.data.topics) || res.data || [];
-        if (!Array.isArray(topics)) throw new Error("Unexpected response");
-        topicSelect.innerHTML = "";
-        if (!topics.length) {
-          topicSelect.innerHTML = '<option value="">No topics available</option>';
-          return;
-        }
-        const placeholder = document.createElement("option");
-        placeholder.value = "";
-        placeholder.textContent = "Select a topic";
-        topicSelect.appendChild(placeholder);
-        topics.forEach((t) => {
-          const opt = document.createElement("option");
-          opt.value = t.topicId;
-          opt.textContent = t.topicName;
-          topicSelect.appendChild(opt);
-        });
-        topicSelect.disabled = false;
-      } catch (e) {
-        topicSelect.innerHTML = '<option value="">Topics unavailable</option>';
-      }
-    }
-
-    document.getElementById("subject-select").addEventListener("change", loadTopics);
-
-    async function loadLastTest() {
-      try {
-        const res = await API.get("/tests/history");
-        const history = (res.data && res.data.tests) || res.data || [];
-        if (history.length) {
-          document.getElementById("last-test-info").textContent =
-            `${history[0].title || "Test"} — ${history[0].percentage}% (${history[0].grade || "-"})`;
-        } else {
-          document.getElementById("last-test-info").textContent = "No tests taken yet.";
-        }
-      } catch (e) {
-        document.getElementById("last-test-info").textContent = "Unavailable.";
       }
     }
 
@@ -513,45 +376,6 @@
       }
     }
 
-    document.getElementById("test-setup-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const form = e.target;
-      const data = Object.fromEntries(new FormData(form).entries());
-
-      if (!form.checkValidity()) {
-        UI.showToast("Please fill in all the required fields before starting the test.", "warning");
-        form.reportValidity();
-        return;
-      }
-      if (!data.subjectId) {
-        UI.showToast("Please select a subject to start the test.", "warning");
-        return;
-      }
-      if (!data.topicId) {
-        UI.showToast("Please select a topic to start the test.", "warning");
-        return;
-      }
-      if (!data.difficulty) {
-        UI.showToast("Please select a difficulty level to start the test.", "warning");
-        return;
-      }
-
-      data.numberOfQuestions = Number(data.numberOfQuestions);
-      data.durationMinutes = Number(data.durationMinutes);
-      data.subjectId = Number(data.subjectId);
-      data.topicId = Number(data.topicId);
-      data.difficulty = data.difficulty || null;
-      try {
-        const res = await API.post("/tests/start", data);
-        // Starting by hand supersedes anything the topic panel had queued.
-        if (resumeTicker) clearInterval(resumeTicker);
-        document.getElementById("resume-box").style.display = "none";
-        showTestScreen(res.data);
-      } catch (err) {
-        UI.showToast(err.message, "danger");
-      }
-    });
-
     document.getElementById("next-btn").addEventListener("click", () => {
       if (currentQuestionIndex === activeTest.totalQuestions - 1) return submitTest();
       currentQuestionIndex++;
@@ -569,8 +393,6 @@
       if (confirm("Submit the test now? Unanswered questions count as skipped.")) submitTest();
     });
 
-    loadSubjects();
-    loadLastTest();
     loadPendingTests();
     // ?testId= is set by the topic resources panel after it generates a test
     // from the videos and sites the student just worked through.

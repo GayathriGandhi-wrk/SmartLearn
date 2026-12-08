@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/tests")
@@ -53,6 +54,13 @@ public class TestController {
     public ResponseEntity<ApiResponse<TestDto.TestResultDto>> result(@PathVariable Long testId) {
         return ResponseEntity.ok(ApiResponse.ok(
                 testService.getResult(testId, securityUtils.getCurrentStudentId())));
+    }
+
+    @PostMapping("/{testId}/weakness-summary")
+    @Operation(summary = "Write an AI weakness summary for a completed test")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> weaknessSummary(@PathVariable Long testId) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                testService.weaknessSummary(testId, securityUtils.getCurrentStudentId())));
     }
 
     @GetMapping("/history")

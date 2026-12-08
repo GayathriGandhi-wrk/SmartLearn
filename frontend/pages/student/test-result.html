@@ -111,19 +111,47 @@
                   </div>
                   <div class="fw-semibold mb-2">${UI.safeHtml(q.questionText)}</div>
                   <div class="small">
-                    <div class="mb-1">Your answer: <b>${UI.safeHtml(q.selectedAnswer || "—")}</b></div>
-                    <div class="mb-1">Correct answer: <b class="text-success">${UI.safeHtml(q.correctAnswer || "")}</b></div>
+                    <div class="mb-1">Your answer: <b>${UI.safeHtml(q.answerText || q.selectedAnswer || "—")}</b></div>
+                    <div class="mb-1">Correct answer: <b class="text-success">${UI.safeHtml(q.correctText || q.correctAnswer || "")}</b></div>
                     ${q.explanation ? `<div class="alert alert-success py-1 px-2 mt-2 mb-0" style="font-size:0.85rem;"><i class="bi bi-lightbulb me-1"></i>${UI.safeHtml(q.explanation)}</div>` : ""}
                   </div>
                 </div>`).join("")}
             </div>
           </div>`;
+        loadWeaknessSummary(testId);
         if (scroll) {
           window.scrollTo({ top: 0, behavior: "smooth" });
           document.getElementById("latest-result-card").scrollIntoView({ behavior: "smooth" });
         }
       } catch (e) {
         box.innerHTML = `<div class="empty-state"><p>${UI.safeHtml(e.message)}</p></div>`;
+      }
+    }
+
+    async function loadWeaknessSummary(testId) {
+      const box = document.getElementById("ai-weakness-summary");
+      if (!box) return;
+      box.innerHTML = `<div class="d-flex align-items-center gap-2 text-muted">
+        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+        <span>Writing your personal summary...</span>
+      </div>`;
+      try {
+        const res = await API.post(`/tests/${testId}/weakness-summary`, {});
+        const data = (res && res.data) || {};
+        const summary = String(data.summary || "").trim();
+        if (!summary) throw new Error(data.message || "No summary was generated for this test.");
+        const provider = String(data.provider || "rule").toLowerCase();
+        const label = provider === "rule" ? "offline guide" : provider.toUpperCase();
+        box.innerHTML = `
+          <div class="alert alert-info py-2 px-3 mb-0" style="font-size:0.9rem;line-height:1.7;">
+            <i class="bi bi-stars me-2"></i>${UI.safeHtml(summary)}
+            <div class="mt-2"><span class="badge badge-soft">${UI.safeHtml(label)}</span></div>
+          </div>`;
+      } catch (e) {
+        box.innerHTML = `<div class="alert alert-warning py-2 px-3 mb-0" style="font-size:0.85rem;">
+          <i class="bi bi-exclamation-triangle me-1"></i>${UI.safeHtml(e.message || "AI summary is unavailable right now.")}
+          <span class="d-block text-muted mt-1">The quick checks below are still available.</span>
+        </div>`;
       }
     }
 
@@ -221,8 +249,17 @@
               ${diffRows || '<div class="small text-muted">No difficulty data available.</div>'}
             </div>
             <div class="col-md-6">
-              <h6 class="fw-bold"><i class="bi bi-bullseye me-1"></i>Where to improve</h6>
-              <ul class="small mb-0" style="line-height:1.9;">${weakItems.join("")}</ul>
+              <h6 class="fw-bold"><i class="bi bi-stars me-1"></i>AI-Generated Weakness Summary</h6>
+              <div id="ai-weakness-summary" class="small">
+                <div class="d-flex align-items-center gap-2 text-muted">
+                  <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                  <span>Analyzing your answers...</span>
+                </div>
+              </div>
+              <details class="mt-2 text-muted">
+                <summary style="cursor:pointer;font-size:0.85rem;">Quick checks from your answers</summary>
+                <ul class="small mb-0 mt-1" style="line-height:1.9;">${weakItems.join("")}</ul>
+              </details>
             </div>
           </div>
           <div class="mt-4">

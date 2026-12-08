@@ -1,8 +1,8 @@
 package com.student.performance.service.impl;
 
 import com.student.performance.dto.TopicResourceDto;
-import com.student.performance.entity.PracticeQuestion;
 import com.student.performance.entity.Question;
+import com.student.performance.entity.QuestionServe;
 import com.student.performance.entity.ResourceView;
 import com.student.performance.entity.Student;
 import com.student.performance.entity.Test;
@@ -10,8 +10,8 @@ import com.student.performance.entity.TestQuestion;
 import com.student.performance.entity.Topic;
 import com.student.performance.exception.BadRequestException;
 import com.student.performance.exception.ResourceNotFoundException;
-import com.student.performance.repository.PracticeQuestionRepository;
 import com.student.performance.repository.QuestionRepository;
+import com.student.performance.repository.QuestionServeRepository;
 import com.student.performance.repository.ResourceViewRepository;
 import com.student.performance.repository.TestQuestionRepository;
 import com.student.performance.repository.TestRepository;
@@ -47,7 +47,7 @@ import java.util.Set;
  * enforced two ways:
  *
  * <ul>
- *   <li>every question handed out gets a practice_questions row, so anything
+ *   <li>every question handed out gets a question_serves row, so anything
  *       already served to this student is excluded from the next batch;</li>
  *   <li>every question carries a SHA-256 of its normalised text, so a
  *       regenerated near-duplicate is rejected before it can enter the pool.</li>
@@ -71,19 +71,22 @@ import java.util.Set;
  * questions over.
  *
  * <p>When the AI service cannot supply enough fresh questions (no API key, or the
- * topic bank is exhausted) the remaining slots are filled from the seeded bank,
- * still skipping anything this student has already been served.
+ * topic bank is exhausted) the remaining slots are filled from the topic bank,
+ * then from the rest of the subject's MCQ bank, and finally from a deterministic
+ * offline generator. Every question in a learned test has four options and the
+ * test always runs for the same amount of time, because the Adaptive Test screen
+ * expects both.
  */
 @Service
 public class TopicResourceServiceImpl implements TopicResourceService {
 
     private static final Logger log = LoggerFactory.getLogger(TopicResourceServiceImpl.class);
     private static final int MAX_COUNT = 20;
-    private static final int MIN_CONCEPT_COUNT = 10;
     private static final int MAX_AI_ATTEMPTS = 3;
     /** Marks a test the student did not configure by hand, but earned by learning. */
     private static final String LEARNED_TEST_TYPE = "LEARNED";
-    private static final int MINUTES_PER_QUESTION = 2;
+    /** Every learned check is the same size and length, whatever the topic. */
+    private static final int LEARNED_TEST_DURATION_MINUTES = 30;
     private static final int MIN_DURATION = 10;
     private static final int MAX_DURATION = 90;
     /** A resource is read once and reused, so the prompt is never left unbounded. */
@@ -148,9 +151,143 @@ public class TopicResourceServiceImpl implements TopicResourceService {
             "programiz.com", "nptel.ac.in", "nvlpubs.nist.gov",
             "r-project.org", "ethereum.org", "isocpp.org", "learnopengl.com", "web.dev");
 
+    /** One offline multiple-choice question: the prompt, the right answer and three distractors. */
+    private record OfflineMcq(String question, String correct,
+                              String wrong1, String wrong2, String wrong3) {}
+
+    /**
+     * Deterministic MCQs used only when the AI service is unreachable and the
+     * seeded banks cannot fill a learned test on their own. They test how the
+     * concept is learned and applied rather than inventing facts about it, so
+     * they stay honest for every topic. The templates mention the topic name, so
+     * two topics never share a content hash.
+     */
+    private static final List<OfflineMcq> OFFLINE_MCQS = List.of(
+            new OfflineMcq(
+                    "Which statement best describes {topic}?",
+                    "{topic} is a core concept in {subject} that students must understand to work with it effectively.",
+                    "{topic} is an unrelated topic with no connection to {subject}.",
+                    "{topic} is only used in industries outside {subject}.",
+                    "{topic} has no effect on how {subject} systems behave."),
+            new OfflineMcq(
+                    "In {subject}, what is the primary purpose of {topic}?",
+                    "To provide the techniques and principles needed to solve problems in {subject}.",
+                    "To increase the hardware cost of a {subject} project.",
+                    "To replace the need for testing in {subject}.",
+                    "To reduce the number of topics studied in {subject}."),
+            new OfflineMcq(
+                    "Which skill is most useful when applying {topic}?",
+                    "Breaking the problem down and reasoning about it step by step.",
+                    "Memorising definitions without practising them.",
+                    "Avoiding all written work.",
+                    "Skipping verification of results."),
+            new OfflineMcq(
+                    "A student is stuck on a problem involving {topic}. What should they do first?",
+                    "Review the definitions and work through a simple example of {topic}.",
+                    "Skip the topic and revise an unrelated chapter.",
+                    "Copy an answer without understanding it.",
+                    "Give up on the problem permanently."),
+            new OfflineMcq(
+                    "Which statement about {topic} is TRUE?",
+                    "{topic} builds on the fundamental ideas of {subject} and extends them to practical problems.",
+                    "{topic} contradicts every other topic in {subject}.",
+                    "{topic} is only relevant to theoretical research.",
+                    "{topic} has no connection to {subject} at all."),
+            new OfflineMcq(
+                    "How deeply should a student master {topic}?",
+                    "Enough to explain the concept and apply it to unfamiliar problems.",
+                    "Memorising the wording of the definition only.",
+                    "Only knowing the name of the concept.",
+                    "No study at all, since it is never examined."),
+            new OfflineMcq(
+                    "Which of the following is the best way to verify your understanding of {topic}?",
+                    "Solve practice problems on {topic} and review the explanations for mistakes.",
+                    "Reading the heading once and moving on.",
+                    "Assuming the topic is clear because it sounds familiar.",
+                    "Waiting for an exam to find out what was missed."),
+            new OfflineMcq(
+                    "In an exam, a question on {topic} is likely to test:",
+                    "Your ability to apply the concept of {topic} to a new situation.",
+                    "How quickly you can write without reading the question.",
+                    "How many unrelated topics you have memorised.",
+                    "Whether you skipped the topic entirely."),
+            new OfflineMcq(
+                    "Why is {topic} taught as part of {subject}?",
+                    "Later topics and real problems in {subject} are built on it, so it cannot be skipped.",
+                    "It is only included to fill the syllabus length.",
+                    "It is unrelated to any practical work in {subject}.",
+                    "It is easier than every other topic in {subject}."),
+            new OfflineMcq(
+                    "A classmate explains {topic} in their own words. What shows real understanding?",
+                    "They can explain the idea clearly and then apply it to a problem that was not in the notes.",
+                    "They repeat the definition word for word and stop there.",
+                    "They use the longest words they can find.",
+                    "They say the topic is easy without giving a reason."),
+            new OfflineMcq(
+                    "Which of these is a realistic use of {topic} in industry?",
+                    "Solving a real constraint in a {subject} system where the standard approach is insufficient.",
+                    "Avoiding all engineering work in {subject}.",
+                    "Replacing every design decision with guesswork.",
+                    "Declining to test the solution before shipping it."),
+            new OfflineMcq(
+                    "What is the most common mistake students make with {topic}?",
+                    "Memorising the steps without understanding why each step is needed.",
+                    "Writing the answer in readable handwriting.",
+                    "Checking the result against the expected outcome.",
+                    "Asking for help when a step is unclear."),
+            new OfflineMcq(
+                    "How would you revise {topic} the night before a test?",
+                    "Work through several varied problems on {topic} and note where you needed the notes.",
+                    "Read the chapter once and stop.",
+                    "Study a completely different topic instead.",
+                    "Only revise the parts you already know well."),
+            new OfflineMcq(
+                    "A practical problem needs {topic}. What must you identify first?",
+                    "The goal of the problem, so you can decide which parts of {topic} are actually needed.",
+                    "The shortest possible answer, before understanding the problem.",
+                    "The code style to use, ignoring the goal.",
+                    "Whether someone else has already solved it."),
+            new OfflineMcq(
+                    "Which statement shows a student has moved past basic {topic} knowledge?",
+                    "They can adapt {topic} to a problem that is not a direct copy of an example.",
+                    "They can recite the definition of {topic} word for word.",
+                    "They have completed only the introduction page.",
+                    "They avoid using {topic} in any exercise."),
+            new OfflineMcq(
+                    "What is the best first step when learning {topic}?",
+                    "Understand the key terms and how they connect to the rest of {subject}.",
+                    "Memorise the chapter title and stop.",
+                    "Start with the hardest exam paper immediately.",
+                    "Ignore the definitions and guess the meaning."),
+            new OfflineMcq(
+                    "When you get a {topic} question wrong, what is the most useful next step?",
+                    "Review the explanation and try a similar problem until the reasoning is clear.",
+                    "Move on and never look at the topic again.",
+                    "Change the answer without checking why it was wrong.",
+                    "Memorise the letter of the correct option only."),
+            new OfflineMcq(
+                    "How does {topic} connect to the rest of {subject}?",
+                    "It provides ideas that later topics and practical problems build on.",
+                    "It is completely separate from every other topic.",
+                    "It replaces the need to study the rest of {subject}.",
+                    "It only matters after the course is finished."),
+            new OfflineMcq(
+                    "Which habit best prepares you for a test on {topic}?",
+                    "Spacing practice over several days and checking each answer against the concept.",
+                    "Cramming the night before and skipping all practice.",
+                    "Reading the notes once without testing yourself.",
+                    "Only revising the easiest examples."),
+            new OfflineMcq(
+                    "What does it mean to understand {topic} rather than just memorise it?",
+                    "You can explain it in your own words and apply it to a new problem.",
+                    "You can repeat the definition without knowing what it means.",
+                    "You can recognise the topic name in a list.",
+                    "You can copy the worked example exactly.")
+    );
+
     private final ResourceViewRepository resourceViewRepository;
     private final QuestionRepository questionRepository;
-    private final PracticeQuestionRepository practiceRepository;
+    private final QuestionServeRepository questionServeRepository;
     private final TopicRepository topicRepository;
     private final TestRepository testRepository;
     private final TestQuestionRepository testQuestionRepository;
@@ -160,7 +297,7 @@ public class TopicResourceServiceImpl implements TopicResourceService {
 
     public TopicResourceServiceImpl(ResourceViewRepository resourceViewRepository,
                                     QuestionRepository questionRepository,
-                                    PracticeQuestionRepository practiceRepository,
+                                    QuestionServeRepository questionServeRepository,
                                     TopicRepository topicRepository,
                                     TestRepository testRepository,
                                     TestQuestionRepository testQuestionRepository,
@@ -169,7 +306,7 @@ public class TopicResourceServiceImpl implements TopicResourceService {
                                     SecurityUtils securityUtils) {
         this.resourceViewRepository = resourceViewRepository;
         this.questionRepository = questionRepository;
-        this.practiceRepository = practiceRepository;
+        this.questionServeRepository = questionServeRepository;
         this.topicRepository = topicRepository;
         this.testRepository = testRepository;
         this.testQuestionRepository = testQuestionRepository;
@@ -294,6 +431,7 @@ public class TopicResourceServiceImpl implements TopicResourceService {
                     topic.getSubject() == null ? "" : topic.getSubject().getSubjectName(),
                     topic.getDifficultyLevel(),
                     conceptQuestionCount(topic),
+                    LEARNED_TEST_DURATION_MINUTES,
                     resourceCount,
                     String.valueOf(row[2])));
         }
@@ -329,7 +467,7 @@ public class TopicResourceServiceImpl implements TopicResourceService {
                 questionRepository.findServedTextsForStudent(student.getStudentId(), topicId));
         Set<String> blocked = new HashSet<>();
         servedTexts.forEach(text -> blocked.add(normalise(text)));
-        Set<Long> servedIds = new HashSet<>(practiceRepository.findServedQuestionIds(student.getStudentId()));
+        Set<Long> servedIds = new HashSet<>(questionServeRepository.findServedQuestionIds(student.getStudentId()));
 
         ResourceView view = resolveView(student, topic, req.resourceViewId());
         String resourceTitle = view == null ? "" : view.getResourceTitle();
@@ -344,6 +482,7 @@ public class TopicResourceServiceImpl implements TopicResourceService {
         String concept = conceptFor(topic, resourceTitle);
 
         List<Question> served = new ArrayList<>();
+        Set<Long> pickedIds = new HashSet<>();
 
         // Existing questions in this topic, so we never duplicate a seeded one.
         List<Question> topicQuestions = questionRepository.findByTopicActive(topicId);
@@ -365,7 +504,7 @@ public class TopicResourceServiceImpl implements TopicResourceService {
                     break;
                 }
                 Question q = toQuestion(row, topic, difficulty, resourceTitle);
-                if (q == null) {
+                if (q == null || !isFourOptionMcq(q)) {
                     continue;
                 }
                 String normalised = normalise(q.getQuestionText());
@@ -380,40 +519,79 @@ public class TopicResourceServiceImpl implements TopicResourceService {
                 Question saved = questionRepository.save(q);
                 topicTexts.add(normalised);
                 served.add(saved);
+                pickedIds.add(saved.getQuestionId());
                 // Feed it back so a retry cannot return the same text.
                 servedTexts.add(q.getQuestionText());
             }
         }
 
-        // 2) Top up from the seeded bank so the student always gets a full batch.
+        // The AI client reports an unreachable service as available=false, and
+        // the template provider means no model was reachable either. In both
+        // cases the offline generator can finish the batch with questions about
+        // this topic. A real model that merely ran out of fresh questions is not
+        // padded with templates, so a genuinely exhausted topic still comes back
+        // empty rather than being filled with generic filler.
+        String provider = response == null
+                ? "unavailable"
+                : String.valueOf(response.getOrDefault("provider", "unknown"));
+        boolean aiUnavailable = response == null
+                || Boolean.FALSE.equals(response.get("available"))
+                || "unavailable".equalsIgnoreCase(provider);
+        boolean useOffline = aiUnavailable || "template".equalsIgnoreCase(provider);
+
+        // 2) Top up from the topic's own seeded bank.
         if (served.size() < count) {
             for (Question q : topicQuestions) {
                 if (served.size() >= count) {
                     break;
                 }
-                if (servedIds.contains(q.getQuestionId())
-                        || blocked.contains(normalise(q.getQuestionText()))) {
+                if (!canUse(q, pickedIds, servedIds, blocked)) {
                     continue;
                 }
                 served.add(q);
+                pickedIds.add(q.getQuestionId());
             }
         }
+
+        // 3) Still short: write deterministic questions about this topic. This
+        //    keeps a Photosynthesis test about Photosynthesis instead of borrowing
+        //    Cell Membrane questions from the rest of the subject.
+        if (useOffline && served.size() < count) {
+            addOfflineQuestions(topic, subjectName, difficulty, resourceTitle, count,
+                    served, pickedIds, topicTexts, blocked);
+        }
+
+        // 4) Last resort: a real model that could not fill the batch and an
+        //    exhausted offline pool. The rest of the subject's MCQ bank is still
+        //    better than handing the student an error or a three-question test.
+        if (served.size() < count && topic.getSubject() != null) {
+            for (Question q : questionRepository.findMcqBySubject(topic.getSubject().getSubjectId())) {
+                if (served.size() >= count) {
+                    break;
+                }
+                if (!canUse(q, pickedIds, servedIds, blocked)) {
+                    continue;
+                }
+                served.add(q);
+                pickedIds.add(q.getQuestionId());
+            }
+        }
+
         boolean fromBank = !served.isEmpty()
                 && served.stream().noneMatch(q -> q.getSource() == Question.Source.AI);
 
-        // 3) Mark everything as served so it is never offered to this student again.
+        // 5) Mark everything as served so it is never offered to this student again.
         for (Question q : served) {
             if (!servedIds.contains(q.getQuestionId())) {
-                practiceRepository.save(newPractice(student, q));
+                questionServeRepository.save(newServe(student, q));
             }
         }
 
-        String provider = response == null ? "unavailable" : String.valueOf(response.getOrDefault("provider", "unknown"));
         log.debug("Generated {} question(s) for topic {} (provider={}, fromBank={}, content={})",
                 served.size(), topicId, provider, fromBank,
                 content.source() == null ? "none" : content.source().name());
 
-        // 4) Hand the batch to the Adaptive Test module. The questions are
+        // 6) Hand the batch to the Adaptive Test module. The questions are
         //    already the ones the student "learned", so re-running the adaptive
         //    selector here would throw that away and ask about something else.
         boolean wantsTest = !Boolean.FALSE.equals(req.createTest());
@@ -553,16 +731,114 @@ public class TopicResourceServiceImpl implements TopicResourceService {
     // ------------------------------------------------------------------ //
 
     /**
-     * How many questions a concept deserves, between 10 and 20.
-     *
-     * <p>{@code estimated_hours} is the only measure of how broad a topic is
-     * that the schema already carries, so the test scales with it: a two-hour
-     * topic gets the minimum, a wide one gets the full twenty. A fixed count
-     * would either under-test the big topics or make the small ones tedious.
+     * Every learned check holds the same number of questions, so "Get started"
+     * always builds a full-length test even for a topic with no seeded bank and
+     * the AI service offline. Twenty is also the cap the adaptive selector uses.
      */
     static int conceptQuestionCount(Topic topic) {
-        int hours = topic == null ? 2 : topic.getEstimatedHours();
-        return Math.max(MIN_CONCEPT_COUNT, Math.min(MAX_COUNT, hours + 8));
+        return MAX_COUNT;
+    }
+
+    /**
+     * True when a question can go on the Adaptive Test screen: four distinct
+     * options and a letter answer. Written bank questions have empty options, so
+     * they are excluded rather than rendered as four blank buttons.
+     */
+    private static boolean isFourOptionMcq(Question q) {
+        if (q == null || q.getCorrectAnswer() == null) {
+            return false;
+        }
+        if (q.getQuestionType() != null && !"MCQ".equalsIgnoreCase(q.getQuestionType().trim())) {
+            return false;
+        }
+        String a = q.getOptionA();
+        String b = q.getOptionB();
+        String c = q.getOptionC();
+        String d = q.getOptionD();
+        if (a == null || b == null || c == null || d == null
+                || a.isBlank() || b.isBlank() || c.isBlank() || d.isBlank()) {
+            return false;
+        }
+        return new HashSet<>(List.of(a.trim(), b.trim(), c.trim(), d.trim())).size() == 4;
+    }
+
+    /** A bank question this batch may still use: right shape, unused and not blocked. */
+    private static boolean canUse(Question q, Set<Long> pickedIds, Set<Long> servedIds,
+                                  Set<String> blocked) {
+        if (!isFourOptionMcq(q) || q.getQuestionId() == null) {
+            return false;
+        }
+        if (pickedIds.contains(q.getQuestionId()) || servedIds.contains(q.getQuestionId())) {
+            return false;
+        }
+        return !blocked.contains(normalise(q.getQuestionText()));
+    }
+
+    /** Fills the remaining slots with deterministic offline MCQs. */
+    private void addOfflineQuestions(Topic topic, String subjectName, Question.Difficulty difficulty,
+                                     String resourceTitle, int count, List<Question> served,
+                                     Set<Long> pickedIds, Set<String> topicTexts, Set<String> blocked) {
+        String topicName = topic.getTopicName() == null || topic.getTopicName().isBlank()
+                ? "this topic" : topic.getTopicName().trim();
+        String subject = subjectName == null || subjectName.isBlank() ? "this subject" : subjectName;
+        int index = 0;
+        for (OfflineMcq template : OFFLINE_MCQS) {
+            if (served.size() >= count) {
+                break;
+            }
+            String questionText = fillTemplate(template.question(), topicName, subject);
+            String normalised = normalise(questionText);
+            if (blocked.contains(normalised) || topicTexts.contains(normalised)
+                    || questionRepository.existsByContentHash(hash(questionText))) {
+                index++;
+                continue;
+            }
+            Question q = offlineQuestion(template, index, topic, difficulty, resourceTitle,
+                    topicName, subject);
+            q.setContentHash(hash(questionText));
+            Question saved = questionRepository.save(q);
+            served.add(saved);
+            pickedIds.add(saved.getQuestionId());
+            topicTexts.add(normalised);
+            blocked.add(normalised);
+            index++;
+        }
+    }
+
+    /** Builds one offline MCQ, rotating which option holds the correct answer. */
+    private Question offlineQuestion(OfflineMcq template, int index, Topic topic,
+                                     Question.Difficulty difficulty, String resourceTitle,
+                                     String topicName, String subjectName) {
+        List<String> options = new ArrayList<>(4);
+        options.add(fillTemplate(template.correct(), topicName, subjectName));
+        options.add(fillTemplate(template.wrong1(), topicName, subjectName));
+        options.add(fillTemplate(template.wrong2(), topicName, subjectName));
+        options.add(fillTemplate(template.wrong3(), topicName, subjectName));
+        int correctIndex = Math.floorMod(index, 4);
+        String displaced = options.set(correctIndex, options.get(0));
+        options.set(0, displaced);
+
+        Question q = new Question();
+        q.setTopic(topic);
+        q.setQuestionText(truncate(fillTemplate(template.question(), topicName, subjectName), 2000));
+        q.setOptionA(truncate(options.get(0), 500));
+        q.setOptionB(truncate(options.get(1), 500));
+        q.setOptionC(truncate(options.get(2), 500));
+        q.setOptionD(truncate(options.get(3), 500));
+        q.setCorrectAnswer(Question.Answer.values()[correctIndex]);
+        q.setExplanation(truncate("The correct answer is: " + options.get(correctIndex)
+                + " Check why the other options are wrong before moving on.", 2000));
+        q.setDifficulty(difficulty);
+        q.setMarks(marksFor(difficulty));
+        q.setQuestionType("MCQ");
+        q.setActive(true);
+        q.setSource(Question.Source.AI);
+        q.setSourceResource(truncate(resourceTitle == null ? "" : resourceTitle, 255));
+        return q;
+    }
+
+    private static String fillTemplate(String template, String topic, String subject) {
+        return template.replace("{topic}", topic).replace("{subject}", subject);
     }
 
     /**
@@ -610,7 +886,7 @@ public class TopicResourceServiceImpl implements TopicResourceService {
         }
 
         int duration = requestedDuration == null
-                ? Math.max(MIN_DURATION, questions.size() * MINUTES_PER_QUESTION)
+                ? LEARNED_TEST_DURATION_MINUTES
                 : clamp(requestedDuration, MIN_DURATION, MAX_DURATION);
 
         Test test = new Test();
@@ -666,8 +942,7 @@ public class TopicResourceServiceImpl implements TopicResourceService {
                 .orElseThrow(() -> new ResourceNotFoundException("Question not found: " + questionId));
 
         boolean correct = question.getCorrectAnswer() == request.selectedAnswer();
-        // recordAttempt persists the attempt, marks the practice row solved and
-        // bumps the attempt counter, so it feeds the existing analytics too.
+        // recordAttempt persists the attempt so it feeds the existing analytics too.
         questionService.recordAttempt(questionId, request.selectedAnswer(), null);
 
         return new TopicResourceDto.AnswerResponse(
@@ -696,11 +971,11 @@ public class TopicResourceServiceImpl implements TopicResourceService {
         return recent.isEmpty() ? null : recent.get(0);
     }
 
-    private PracticeQuestion newPractice(Student student, Question question) {
-        PracticeQuestion practice = new PracticeQuestion();
-        practice.setStudent(student);
-        practice.setQuestion(question);
-        return practice;
+    private QuestionServe newServe(Student student, Question question) {
+        QuestionServe serve = new QuestionServe();
+        serve.setStudent(student);
+        serve.setQuestion(question);
+        return serve;
     }
 
     @SuppressWarnings("unchecked")
@@ -719,6 +994,51 @@ public class TopicResourceServiceImpl implements TopicResourceService {
             return null;
         }
         String text = text(map.get("question_text"));
+        Question.Difficulty difficulty = parseDifficulty(text(map.get("difficulty")));
+        Question.Difficulty effective = difficulty == null ? fallbackDifficulty : difficulty;
+
+        String rawType = text(map.get("question_type"));
+        if (rawType.isEmpty()) {
+            rawType = text(map.get("type"));
+        }
+        String type = rawType.isEmpty() ? "MCQ"
+                : rawType.toUpperCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+
+        // Written questions: a fill-in-the-blank or a short-answer question has no
+        // options and is graded against the model answer in correct_text.
+        if (!"MCQ".equals(type)) {
+            String correctText = text(map.get("correct_text"));
+            if (correctText.isEmpty()) {
+                // Some models put the written answer under correct_answer.
+                correctText = text(map.get("correct_answer"));
+            }
+            if (text.isEmpty() || correctText.isEmpty()) {
+                return null;
+            }
+            String normalisedType = ("FILL_BLANK".equals(type) || "FILL_IN_THE_BLANK".equals(type)
+                    || "FILL".equals(type)) ? "FILL_BLANK" : "SHORT_ANSWER";
+
+            Question q = new Question();
+            q.setTopic(topic);
+            q.setQuestionText(truncate(text, 2000));
+            // The option columns are NOT NULL, so written questions store empty
+            // strings and the correct_answer enum is left at its unused default.
+            q.setOptionA("");
+            q.setOptionB("");
+            q.setOptionC("");
+            q.setOptionD("");
+            q.setCorrectAnswer(Question.Answer.A);
+            q.setCorrectText(truncate(correctText, 500));
+            q.setExplanation(truncate(text(map.get("explanation")), 2000));
+            q.setDifficulty(effective);
+            q.setMarks(marksFor(effective));
+            q.setQuestionType(normalisedType);
+            q.setActive(true);
+            q.setSource(Question.Source.AI);
+            q.setSourceResource(truncate(resourceTitle, 255));
+            return q;
+        }
+
         String a = text(map.get("option_a"));
         String b = text(map.get("option_b"));
         String c = text(map.get("option_c"));
@@ -737,7 +1057,6 @@ public class TopicResourceServiceImpl implements TopicResourceService {
         } catch (IllegalArgumentException | NullPointerException ex) {
             return null;
         }
-        Question.Difficulty difficulty = parseDifficulty(text(map.get("difficulty")));
 
         Question q = new Question();
         q.setTopic(topic);
@@ -748,8 +1067,8 @@ public class TopicResourceServiceImpl implements TopicResourceService {
         q.setOptionD(truncate(d, 500));
         q.setCorrectAnswer(correct);
         q.setExplanation(truncate(text(map.get("explanation")), 2000));
-        q.setDifficulty(difficulty == null ? fallbackDifficulty : difficulty);
-        q.setMarks(marksFor(difficulty == null ? fallbackDifficulty : difficulty));
+        q.setDifficulty(effective);
+        q.setMarks(marksFor(effective));
         q.setQuestionType("MCQ");
         q.setActive(true);
         q.setSource(Question.Source.AI);

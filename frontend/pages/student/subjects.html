@@ -17,6 +17,7 @@
   <script src="/js/topic-resources.js"></script>
   <script src="/js/video-picker.js"></script>
   <script src="/js/topic-quiz.js"></script>
+  <script src="/js/lesson-visuals.js"></script>
   <script>
     ThemeManager.init();
     if (!API.isAuthenticated()) window.location.href = "/pages/auth/login.html";
@@ -128,6 +129,85 @@
 
     const attr = (v) => UI.safeHtml(v == null ? "" : String(v)).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+    // ---- topic completion -------------------------------------------- //
+    // Marking is persisted by the backend, so the green badge in My Subjects
+    // survives a refresh and follows the student to another device.
+    function paintTopicCompletion(topicId, completed) {
+      const badge = document.querySelector(`[data-topic-completed="${topicId}"]`);
+      if (badge) badge.style.display = completed ? "" : "none";
+    }
+
+    async function markTopicCompleted(topic) {
+      const res = await API.post(`/subjects/topics/${topic.topicId}/complete`, {});
+      const data = (res && res.data) || {};
+      topic.completed = true;
+      topic.completedAt = data.completedAt || topic.completedAt || "";
+      const cached = topicCache.find((t) => String(t.topicId) === String(topic.topicId));
+      if (cached) {
+        cached.completed = true;
+        cached.completedAt = topic.completedAt;
+      }
+      paintTopicCompletion(topic.topicId, true);
+      if (UI && UI.showToast) UI.showToast("Topic marked as completed", "success");
+      return data;
+    }
+
+    // Shown directly below the video player. "Completed" saves the topic for
+    // this student; "Not yet" just keeps them watching without saving anything.
+    function renderVideoLearningPrompt(hostEl, topic) {
+      if (!hostEl || !topic) return;
+      const completed = !!topic.completed;
+      hostEl.innerHTML = `
+        <div class="rounded-3 p-2 mb-2" style="background: rgba(46, 204, 113, .07); border: 1px solid rgba(46, 204, 113, .3)">
+          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+            <div>
+              <div class="fw-bold small"><i class="bi bi-mortarboard me-1 text-success"></i>Finished this video?</div>
+              <div class="text-muted" style="font-size:.78rem">
+                Mark <strong>${UI.safeHtml(topic.topicName)}</strong> as completed to show a green badge in My Subjects.
+              </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+              <button type="button" class="btn btn-success btn-sm text-nowrap" id="video-completed-btn" ${completed ? "disabled" : ""}>
+                <i class="bi bi-check2-circle me-1"></i>Completed
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm text-nowrap" id="video-not-yet-btn">Not yet</button>
+            </div>
+          </div>
+          <div class="text-muted mt-1" id="video-mark-status" style="font-size:.8rem">
+            ${completed ? '<span class="text-success"><i class="bi bi-check-circle me-1"></i>Already completed - shown in My Subjects.</span>' : ""}
+          </div>
+        </div>`;
+
+      const btn = hostEl.querySelector("#video-completed-btn");
+      const status = hostEl.querySelector("#video-mark-status");
+      if (btn && !completed) {
+        btn.addEventListener("click", async () => {
+          const original = btn.innerHTML;
+          btn.disabled = true;
+          btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving...';
+          if (status) status.textContent = "Saving your progress...";
+          try {
+            await markTopicCompleted(topic);
+            btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Completed';
+            if (status) status.innerHTML = '<span class="text-success"><i class="bi bi-check-circle me-1"></i>Marked completed! The green badge now appears in My Subjects.</span>';
+          } catch (err) {
+            btn.disabled = false;
+            btn.innerHTML = original;
+            if (status) status.innerHTML = `<span class="text-danger">${UI.safeHtml((err && err.message) || "Could not save completion. Please try again.")}</span>`;
+          }
+        });
+      }
+
+      const notYet = hostEl.querySelector("#video-not-yet-btn");
+      if (notYet) {
+        notYet.addEventListener("click", () => {
+          if (status) status.innerHTML = '<i class="bi bi-book me-1"></i>No problem - keep watching, then click Completed when you are done.';
+          const panel = hostEl.closest(".topic-resources-panel");
+          if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+    }
+
     const diffClass = { BEGINNER: "badge-soft-green", INTERMEDIATE: "badge-soft-orange", ADVANCED: "badge-soft-red" };
     const SOURCE_ICON = {
       YouTube: "bi-youtube",
@@ -173,8 +253,13 @@
           <div class="col-md-6 col-xl-4">
             <div class="card card-hover h-100 p-3 d-flex flex-column">
               <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                <h6 class="fw-bold mb-0">${UI.safeHtml(t.topicName)}</h6>
-                <span class="badge ${diffClass[t.difficultyLevel] || "badge-soft"}">${UI.safeHtml(t.difficultyLevel || "")}</span>
+                <h6 class="fw-bold mb-0"><span class="text-muted fw-semibold">Topic ${i + 1}:</span> ${UI.safeHtml(t.topicName)}</h6>
+                <div class="d-flex gap-1 flex-wrap justify-content-end">
+                  <span class="badge ${diffClass[t.difficultyLevel] || "badge-soft"}">${UI.safeHtml(t.difficultyLevel || "")}</span>
+                  <span class="badge badge-completed" data-topic-completed="${t.topicId}" style="${t.completed ? "" : "display:none"}">
+                    <i class="bi bi-check-circle me-1"></i>Completed
+                  </span>
+                </div>
               </div>
               <p class="text-muted small mb-2 flex-grow-1">${UI.safeHtml(t.description || "")}</p>
               <div class="d-flex justify-content-between align-items-center">
@@ -188,8 +273,9 @@
 
         host.querySelectorAll("[data-topic-index]").forEach((btn) =>
           btn.addEventListener("click", () => {
-            const topic = topicCache[Number(btn.dataset.topicIndex)];
-            if (topic) showResources(topic, btn);
+            const topicIndex = Number(btn.dataset.topicIndex);
+            const topic = topicCache[topicIndex];
+            if (topic) showResources(topic, btn, topicIndex);
           })
         );
       } catch (e) {
@@ -226,9 +312,16 @@
     // The "Website" lesson: a W3Schools-style tutorial for the topic plus a few
     // practice questions that mark themselves the moment an option is picked.
     // Everything is written for the selected topic and subject, so the content
-    // matches what the student is studying rather than a generic page.
-    function renderLesson(host, lesson) {
-      const title = lesson.title || lesson.topicName || "Lesson";
+    // matches what the student is studying rather than a generic page. The
+    // lesson also gets generated diagrams and related topic images, and ends
+    // with a "Completed learning?" confirmation. onFinish lets the host page
+    // hand a finished reader straight to the Adaptive Test module, the same way
+    // a finished video does.
+    function renderLesson(host, lesson, onFinish, meta) {
+      const info = meta || {};
+      const topicName = info.topicName || lesson.topicName || "Lesson";
+      const topicNumber = info.topicNumber || null;
+      const title = topicNumber ? `Topic ${topicNumber}: ${topicName}` : (lesson.title || topicName);
       const provider = lesson.provider || "";
       const badge = lesson.aiGenerated
         ? `<span class="badge badge-soft-green">AI written</span>`
@@ -239,7 +332,9 @@
         ? `<div class="alert alert-warning small mt-2 mb-0"><i class="bi bi-info-circle me-1"></i>${UI.safeHtml(lesson.message)}</div>`
         : "";
 
-      const sections = (lesson.sections || []).map((s) => `
+      const lessonSections = lesson.sections || [];
+      const hasLessonContent = lessonSections.length > 0;
+      const sections = lessonSections.map((s) => `
         <div class="lesson-section">
           <h6 class="lesson-heading">${UI.safeHtml(s.heading || "")}</h6>
           <p class="lesson-body mb-2">${UI.safeHtml(s.body || "")}</p>
@@ -265,11 +360,33 @@
           }).join("")}
         </div>` : "";
 
+      // Reading a website is learning just like watching a video, so it ends
+      // with the same offer: confirm the topic is finished, build a test from
+      // what was studied and move the student into the Adaptive Test module.
+      const finishHtml = typeof onFinish === "function" ? `
+        <div class="border-top mt-4 pt-3 lesson-complete" id="lesson-finish">
+          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+            <div>
+              <div class="fw-bold"><i class="bi bi-mortarboard me-1 text-primary"></i>Completed learning?</div>
+              <div class="text-muted" style="font-size:.78rem">
+                If you have finished <strong>${UI.safeHtml(title)}</strong>, say yes and we will take you to the Adaptive Test module.
+              </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+              <button type="button" class="btn btn-success btn-sm text-nowrap" id="lesson-finish-btn">
+                <i class="bi bi-check2-circle me-1"></i>Yes, completed learning
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm text-nowrap" id="lesson-not-yet-btn">Not yet</button>
+            </div>
+          </div>
+          <div id="lesson-finish-status" class="text-muted mt-2" style="font-size:.8rem"></div>
+        </div>` : "";
+
       host.innerHTML = `
         <div class="card p-3 mt-3 topic-resources-panel lesson-panel">
           <div class="d-flex justify-content-between align-items-start gap-2 mb-2 flex-wrap">
             <div>
-              <h6 class="fw-bold mb-1"><i class="bi bi-globe2 me-2 text-primary"></i>${UI.safeHtml(title)}</h6>
+              <h5 class="fw-bold mb-1"><i class="bi bi-globe2 me-2 text-primary"></i>${UI.safeHtml(title)}</h5>
               <div class="d-flex align-items-center gap-2 flex-wrap">
                 ${badge}
                 <span class="text-muted small">${UI.safeHtml(lesson.subjectName || currentSubject.name || "")}</span>
@@ -280,13 +397,43 @@
           </div>
           ${lesson.summary ? `<p class="text-muted small mb-2">${UI.safeHtml(lesson.summary)}</p>` : ""}
           ${message}
+          ${hasLessonContent ? '<div id="lesson-visuals"></div>' : ""}
           ${sections}
           ${questionsHtml}
+          ${finishHtml}
         </div>`;
 
       const hostCard = host.querySelector(".lesson-panel");
       if (hostCard) {
         hostCard.querySelector("#close-lesson").addEventListener("click", () => { host.innerHTML = ""; });
+      }
+
+      const visualsHost = host.querySelector("#lesson-visuals");
+      if (hasLessonContent && visualsHost && window.LessonVisuals) {
+        window.LessonVisuals.render(visualsHost, {
+          topicName,
+          subjectName: lesson.subjectName || currentSubject.name || "",
+          topicNumber,
+          sections: lessonSections,
+        });
+      }
+
+      const finishBtn = host.querySelector("#lesson-finish-btn");
+      if (finishBtn) {
+        finishBtn.addEventListener("click", () =>
+          onFinish(finishBtn, host.querySelector("#lesson-finish-status")));
+      }
+
+      const notYetBtn = host.querySelector("#lesson-not-yet-btn");
+      if (notYetBtn) {
+        notYetBtn.addEventListener("click", () => {
+          const status = host.querySelector("#lesson-finish-status");
+          if (status) {
+            status.innerHTML = '<i class="bi bi-book me-1"></i>No problem - keep reading, then click "Yes, completed learning" when you are ready.';
+          }
+          const panel = host.querySelector(".lesson-panel");
+          if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
       }
 
       const qHost = host.querySelector("#lesson-questions");
@@ -315,8 +462,16 @@
       }
     }
 
-    function showResources(topic, trigger) {
+    // The scriptable player for whichever video is currently on screen, and the
+    // playback position it last reported. The topic panel reads the position via
+    // the watchPosition callback so "I have learned up to here" stays honest.
+    let currentPlayer = null;
+    let playerWatch = null;
+
+    function showResources(topic, trigger, topicIndex) {
       const host = document.getElementById("topic-resources");
+      const topicNumber = Number.isFinite(Number(topicIndex)) ? Number(topicIndex) + 1 : null;
+      const topicLabel = topicNumber ? `Topic ${topicNumber}: ${topic.topicName}` : topic.topicName;
       const data = window.TopicResources
         ? window.TopicResources.forTopic({
             subjectName: currentSubject.name,
@@ -338,7 +493,7 @@
         <div class="card p-3 mt-3 topic-resources-panel">
           <div class="d-flex justify-content-between align-items-start gap-2 mb-3 flex-wrap">
             <div>
-              <h6 class="fw-bold mb-1"><i class="bi bi-collection-play me-2 text-primary"></i>${UI.safeHtml(topic.topicName)}</h6>
+              <h6 class="fw-bold mb-1"><i class="bi bi-collection-play me-2 text-primary"></i>${UI.safeHtml(topicLabel)}</h6>
               <div class="d-flex align-items-center gap-2 flex-wrap">
                 <span class="badge ${diffClass[topic.difficultyLevel] || "badge-soft"}">${UI.safeHtml(topic.difficultyLevel || "")}</span>
                 <span class="text-muted small">${UI.safeHtml(currentSubject.name)}</span>
@@ -361,15 +516,15 @@
             ${(data.videos || []).map((r) => `<div class="col-md-6 col-xl-4">${resourceCard(r, "VIDEO", topic)}</div>`).join("")}
           </div>
 
-          <h6 class="fw-bold small text-uppercase text-muted mb-2">Website</h6>
+          <h6 class="fw-bold small text-uppercase text-muted mb-2">Website Lesson</h6>
           <div class="row g-2 mb-3">
             <div class="col-md-6 col-xl-4">
               <button type="button" class="resource-card w-100 text-start" id="open-website">
                 <div class="d-flex align-items-start gap-2">
                   <i class="bi bi-globe2 fs-5"></i>
                   <div class="flex-grow-1 min-w-0">
-                    <div class="fw-semibold small">Read on Website</div>
-                    <div class="text-muted" style="font-size:.75rem">W3Schools-style tutorial &amp; practice</div>
+                    <div class="fw-semibold small">${UI.safeHtml(topicNumber ? `Read Topic ${topicNumber} on Website` : "Read on Website")}</div>
+                    <div class="text-muted" style="font-size:.75rem">Generated tutorial with images &amp; practice</div>
                   </div>
                   <span class="badge badge-soft-green">Lesson</span>
                 </div>
@@ -395,6 +550,7 @@
           difficultyLevel: topic.difficultyLevel,
           primaryVideoTitle: "",
           primaryVideoUrl: "",
+          watchPosition: () => playerWatch,
         }, currentSubject.name);
       }
 
@@ -407,11 +563,35 @@
       const websiteBtn = host.querySelector("#open-website");
       if (websiteBtn) {
         websiteBtn.addEventListener("click", async () => {
-          playerHost.innerHTML = `<div class="spinner"></div>`;
+          playerHost.innerHTML = `
+            <div class="card p-3 mt-3">
+              <div class="d-flex align-items-center gap-2">
+                <span class="spinner-border spinner-border-sm text-primary"></span>
+                <div>
+                  <div class="fw-semibold small">Generating ${UI.safeHtml(topicLabel)}...</div>
+                  <div class="text-muted" style="font-size:.78rem">Writing the lesson and its images for this topic.</div>
+                </div>
+              </div>
+              <div class="skeleton mt-3" style="height:110px;"></div>
+            </div>`;
           playerHost.scrollIntoView({ behavior: "smooth", block: "nearest" });
           try {
             const res = await API.get(`/lessons/topic/${topic.topicId}`);
-            renderLesson(playerHost, (res && res.data) || {});
+            const lesson = (res && res.data) || {};
+            // Reading the lesson counts as studying the topic, so it is recorded
+            // the same way a video or an external site is.
+            if (quiz) quiz.record("DOC", lesson.title || `${topic.topicName} lesson`, `/lessons/topic/${topic.topicId}`);
+            renderLesson(playerHost, lesson, (btn, status) => startExam(btn, status, topic, quiz), {
+              topicName: topic.topicName,
+              topicNumber,
+              subjectName: currentSubject.name,
+              difficultyLevel: topic.difficultyLevel,
+            });
+            // The lesson is much taller than the loading card, so bring its
+            // heading back into view once it has rendered. scroll-margin-top in
+            // the stylesheet keeps it clear of the sticky navbar.
+            const lessonPanel = playerHost.querySelector(".lesson-panel");
+            if (lessonPanel) lessonPanel.scrollIntoView({ behavior: "smooth", block: "start" });
           } catch (e) {
             playerHost.innerHTML = `<div class="alert alert-danger mb-0 small">
               ${UI.safeHtml((e && e.message) || "Could not load the lesson. Please try again.")}</div>`;
@@ -441,32 +621,102 @@
         if (hide) hide.addEventListener("click", () => { playerHost.innerHTML = ""; });
       };
 
-      // Plays a picked video in the panel, below the list that was clicked.
-      // playerHtml refuses anything that is not a valid 11-char video ID, so a
-      // bad id from a search response can never reach an iframe src.
+      // Plays a picked video in the panel with the scriptable YouTube player, so
+      // the page hears when it ends and can offer the exam. mountPlayer refuses
+      // anything that is not a valid 11-char video ID.
       const playVideo = (video) => {
-        const frame = window.VideoPicker.playerHtml(video.videoId, video.title || "Video");
-        if (!frame) {
-          playerHost.innerHTML = `<div class="alert alert-warning mb-0 small">
-            <i class="bi bi-info-circle me-1"></i>That video cannot be played here.</div>`;
+        if (!window.VideoPicker || !window.VideoPicker.mountPlayer) {
+          const frame = window.VideoPicker ? window.VideoPicker.playerHtml(video.videoId, video.title || "Video") : "";
+          playerHost.innerHTML = frame
+            ? `<div class="learn-frame-wrap mb-2">${frame}</div>
+               <div id="video-learning-controls"></div>
+               ${chrome(video.title, video.channelTitle, video.watchUrl)}`
+            : `<div class="alert alert-warning mb-0 small"><i class="bi bi-info-circle me-1"></i>That video cannot be played here.</div>`;
+          if (frame) renderVideoLearningPrompt(playerHost.querySelector("#video-learning-controls"), topic);
+          bindHide();
           return;
         }
+        playerWatch = null;
+        if (currentPlayer && currentPlayer.stop) currentPlayer.stop();
         playerHost.innerHTML = `
-          <div class="learn-frame-wrap mb-2" id="video-frame-wrap">
-            ${frame}
-          </div>
+          <div id="video-frame-wrap"></div>
+          <div id="video-learning-controls"></div>
+          <div id="video-completion"></div>
           ${chrome(video.title, video.channelTitle, video.watchUrl)}`;
+        renderVideoLearningPrompt(playerHost.querySelector("#video-learning-controls"), topic);
         bindHide();
-        // The frame never fires load when YouTube is unreachable or blocked, so
-        // mark the placeholder rather than leaving a blank rectangle.
         const wrap = playerHost.querySelector("#video-frame-wrap");
-        playerHost.querySelector(".learn-frame")
-          .addEventListener("load", () => wrap.classList.add("is-loaded"));
+        const completion = playerHost.querySelector("#video-completion");
+        currentPlayer = window.VideoPicker.mountPlayer(wrap, video, {
+          onReady: () => wrap.classList.add("is-loaded"),
+          onProgress: (pos) => { playerWatch = pos; if (quiz) quiz.refresh(); },
+          onEnded: () => showVideoCompleted(completion, video, topic, quiz),
+        });
+        // If the API script never loads (offline or blocked) the frame stays
+        // unloaded; say so instead of leaving an empty rectangle.
         setTimeout(() => {
-          if (!wrap.classList.contains("is-loaded")) wrap.classList.add("is-blocked");
-        }, 6000);
+          if (!wrap.classList.contains("is-loaded") && !wrap.querySelector("iframe")) {
+            wrap.classList.add("is-blocked");
+          }
+        }, 8000);
         playerHost.scrollIntoView({ behavior: "smooth", block: "nearest" });
       };
+
+      function showVideoCompleted(completion, video, topic, quiz) {
+        if (!completion) return;
+        completion.innerHTML = `
+          <div class="card p-3 mt-3 border-success">
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <i class="bi bi-check-circle-fill text-success fs-4"></i>
+              <span class="fw-bold">Video Completed</span>
+            </div>
+            <div class="small mb-3">Are you ready to attend the exam?</div>
+            <div class="d-flex gap-2 flex-wrap">
+              <button class="btn btn-primary btn-sm" id="exam-yes"><i class="bi bi-pencil-square me-1"></i>Yes</button>
+              <button class="btn btn-ghost btn-sm" id="exam-no">No</button>
+            </div>
+            <div id="exam-status" class="text-muted mt-2" style="font-size:.8rem"></div>
+          </div>`;
+        completion.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        completion.querySelector("#exam-no").addEventListener("click", () => { completion.innerHTML = ""; });
+        completion.querySelector("#exam-yes").addEventListener("click", (event) =>
+          startExam(event.currentTarget, completion.querySelector("#exam-status"), topic, quiz));
+      }
+
+      // Builds the mixed-question test from what the student watched or read and
+      // takes them straight to the Adaptive Test module to sit it. Shared by the
+      // video-completed prompt and the website lesson's "Take adaptive test"
+      // button, so both learning paths end in the same place.
+      async function startExam(btn, status, topic, quiz) {
+        const original = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparing...';
+        if (status) status.textContent = "Preparing your adaptive test...";
+        try {
+          if (quiz) await quiz.pushProgress();
+          const res = await API.post(`/topic-resources/${topic.topicId}/questions`, {
+            difficulty: topic.difficultyLevel || null,
+            resourceViewId: quiz && quiz.lastViewId ? quiz.lastViewId() : null,
+            createTest: true,
+          });
+          const data = (res && res.data) || {};
+          if (!data.testId) {
+            // There is still an Adaptive Test module to visit even when this
+            // topic has no unused questions left, so take the student there
+            // instead of leaving the "completed learning" button stuck.
+            if (status) status.innerHTML = '<span class="text-warning">No unused questions are left for this topic. Opening the Adaptive Test module so you can pick another test...</span>';
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Opening...';
+            setTimeout(() => { window.location.href = "/pages/student/adaptive-test.html"; }, 1500);
+            return;
+          }
+          window.location.href = `/pages/student/adaptive-test.html?testId=${data.testId}`;
+        } catch (err) {
+          if (status) status.innerHTML = `<span class="text-danger">${UI.safeHtml((err && err.message) || "Could not start the exam. Please try again.")}</span>`;
+          btn.disabled = false;
+          btn.innerHTML = original;
+        }
+      }
 
       // Measured against these sites: they send X-Frame-Options or a
       // frame-ancestors policy that forbids being embedded, so an iframe would

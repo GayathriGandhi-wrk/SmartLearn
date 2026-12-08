@@ -53,7 +53,7 @@ def _infer_knowledge_gaps(features: dict) -> list:
 
 def register_routes(app, model_manager, preprocessor, explainer,
                     planner, chatbot, question_generator, lesson_generator,
-                    content_extractor):
+                    content_extractor, weakness_summarizer):
     """Register all API routes on the Flask app."""
     api = Blueprint("api", __name__, url_prefix="/api")
 
@@ -118,9 +118,24 @@ def register_routes(app, model_manager, preprocessor, explainer,
         return jsonify(result)
 
     # ---------------------------------------------------------------- #
+    @api.post("/weakness-summary")
+    def weakness_summary():
+        """
+        Turn a completed quiz into a short, encouraging LLM-written summary.
+
+        Spring sends the score plus only the questions the student missed, so
+        the model can name what went wrong instead of repeating a weak-topic
+        label. A rule-based summary is returned when no provider is configured.
+        """
+        payload = request.get_json(silent=True) or {}
+        result = weakness_summarizer.summarize(payload)
+        result["available"] = True
+        return jsonify(result)
+
+    # ---------------------------------------------------------------- #
     @api.post("/generate-questions")
     def generate_questions():
-        """Generate fresh MCQs for the concept a student has just studied."""
+        """Generate fresh questions for the concept a student has just studied."""
         payload = request.get_json(silent=True) or {}
         result = question_generator.generate(
             topic=payload.get("topic", ""),
@@ -137,6 +152,10 @@ def register_routes(app, model_manager, preprocessor, explainer,
             # Empty when the resource could not be read, and the generator then
             # falls back to asking about the concept alone.
             source_content=payload.get("source_content", ""),
+            # The shapes to write: a learned-check test asks for a mix of
+            # multiple choice, fill-in-the-blank and short answer. Empty keeps
+            # the old multiple-choice-only behaviour.
+            types=payload.get("types"),
         )
         result["available"] = True
         return jsonify(result)

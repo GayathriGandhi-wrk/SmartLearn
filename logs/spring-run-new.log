@@ -1,0 +1,45 @@
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+ :: Spring Boot ::                (v3.2.5)
+
+2026-12-08 19:27:27 - Starting PerformanceApplication using Java 17.0.20 with PID 3676 (C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service\target\classes started by Admin in C:\Users\HP1\Documents\MINI_PROJECT\AI-Student-Performance-System\spring-service)
+2026-12-08 19:27:27 - Running with Spring Boot v3.2.5, Spring v6.1.6
+2026-12-08 19:27:27 - No active profile set, falling back to 1 default profile: "default"
+2026-12-08 19:27:29 - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-08 19:27:29 - Finished Spring Data repository scanning in 488 ms. Found 25 JPA repository interfaces.
+2026-12-08 19:27:31 - Tomcat initialized with port 8080 (http)
+2026-12-08 19:27:31 - Starting service [Tomcat]
+2026-12-08 19:27:31 - Starting Servlet engine: [Apache Tomcat/10.1.20]
+2026-12-08 19:27:31 - Initializing Spring embedded WebApplicationContext
+2026-12-08 19:27:31 - Root WebApplicationContext: initialization completed in 3935 ms
+2026-12-08 19:27:31 - HHH000204: Processing PersistenceUnitInfo [name: default]
+2026-12-08 19:27:31 - HHH000412: Hibernate ORM core version 6.4.4.Final
+2026-12-08 19:27:31 - HHH000026: Second-level cache disabled
+2026-12-08 19:27:32 - No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-08 19:27:32 - HikariPool-1 - Starting...
+2026-12-08 19:27:32 - HikariPool-1 - Added connection com.mysql.cj.jdbc.ConnectionImpl@1f75fd1d
+2026-12-08 19:27:32 - HikariPool-1 - Start completed.
+2026-12-08 19:27:32 - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-12-08 19:27:35 - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-08 19:27:36 - Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-08 19:27:36 - Filter 'jwtAuthenticationFilter' configured for use
+2026-12-08 19:27:36 - Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-08 19:27:40 - spring.jpa.open-in-view is enabled by default. Therefore, database queries may be performed during view rendering. Explicitly configure spring.jpa.open-in-view to disable this warning
+2026-12-08 19:27:41 - Will secure any request with [org.springframework.security.web.session.DisableEncodeUrlFilter@64a82b3c, org.springframework.security.web.context.request.async.WebAsyncManagerIntegrationFilter@2d83ea1b, org.springframework.security.web.context.SecurityContextHolderFilter@1ac864d7, org.springframework.security.web.header.HeaderWriterFilter@3dc4e185, org.springframework.web.filter.CorsFilter@16a1738d, org.springframework.security.web.authentication.logout.LogoutFilter@c933ede, com.student.performance.security.JwtAuthenticationFilter@7bfd8f92, org.springframework.security.web.savedrequest.RequestCacheAwareFilter@5186e67f, org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter@2388f71, org.springframework.security.web.authentication.AnonymousAuthenticationFilter@6d0c8cd0, org.springframework.security.web.session.SessionManagementFilter@4b1fd583, org.springframework.security.web.access.ExceptionTranslationFilter@24309836, org.springframework.security.web.access.intercept.AuthorizationFilter@1b5a471d]
+2026-12-08 19:27:41 - Tomcat started on port 8080 (http) with context path '/api'
+2026-12-08 19:27:41 - Started PerformanceApplication in 15.306 seconds (process running for 16.112)
+2026-12-08 19:27:58 - Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-08 19:27:58 - Initializing Servlet 'dispatcherServlet'
+2026-12-08 19:27:58 - Completed initialization in 3 ms
+2026-12-08 19:28:10 - Generated 20 question(s) for topic 305 (provider=template, fromBank=false, content=none)
+2026-12-08 19:28:10 - Created learned-check test 33 with 20 question(s) for topic 305
+2026-12-08 19:29:38 - Generated 20 question(s) for topic 305 (provider=template, fromBank=false, content=none)
+2026-12-08 19:29:38 - Created learned-check test 34 with 20 question(s) for topic 305
+2026-12-08 19:40:17 - Failed to send welcome email to gp.gayu1124@gmail.com: Authentication failed
+2026-12-08 19:40:21 - Failed to send OTP email to gp.gayu1124@gmail.com: Authentication failed
+2026-12-08 19:52:14 - HikariPool-1 - Thread starvation or clock leap detected (housekeeper delta=1m41s663ms61µs200ns).

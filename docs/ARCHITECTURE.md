@@ -65,7 +65,7 @@
 - `tests` (type: ADAPTIVE/PRACTICE/CHAPTER/FINAL; status; duration; deadline)
 - `test_questions` (order, marks, time taken)
 - `test_results` (correct/incorrect/skipped, marks, percentage, grade)
-- `practice_questions` (daily practice set, bookmark, solved flags)
+- `question_serves` (questions already handed to a student, for de-duplication)
 
 ### AI & Personalization
 - `predictions` (model, grade, score, risk, confidence, feature importance JSON)

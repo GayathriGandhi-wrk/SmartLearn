@@ -44,8 +44,8 @@ public class TopicResourceDto {
      *                          packed into a real adaptive test, so the student
      *                          takes them in the Adaptive Test module instead of
      *                          an inline panel. Set false to only persist them.
-     * @param durationMinutes   optional test duration. Defaults to two minutes a
-     *                          question, clamped to the test module's range.
+     * @param durationMinutes   optional test duration. Defaults to 30 minutes,
+     *                          clamped to the test module's range.
      */
     public record GenerateRequest(
             Integer count,
@@ -111,8 +111,9 @@ public class TopicResourceDto {
      * A concept the student has worked through but has not been tested on yet,
      * so the adaptive test page can offer it as ready to start.
      *
-     * @param questionCount how many questions the test for this concept will hold
-     * @param resourceCount how many videos or sites they opened for it
+     * @param questionCount   how many questions the test for this concept will hold
+     * @param durationMinutes the length of that test
+     * @param resourceCount   how many videos or sites they opened for it
      */
     public record PendingTest(
             Long topicId,
@@ -120,6 +121,7 @@ public class TopicResourceDto {
             String subjectName,
             String difficultyLevel,
             int questionCount,
+            int durationMinutes,
             int resourceCount,
             String lastViewedAt
     ) {}

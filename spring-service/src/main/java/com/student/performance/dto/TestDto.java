@@ -29,7 +29,8 @@ public class TestDto {
             String optionD,
             Question.Difficulty difficulty,
             BigDecimal marks,
-            Integer timeTakenSec
+            Integer timeTakenSec,
+            String questionType
     ) {}
 
     public record ActiveTestResponse(
@@ -49,7 +50,8 @@ public class TestDto {
     public record SubmitAnswerRequest(
             Long testQuestionId,
             Question.Answer selectedAnswer,
-            Integer timeTakenSec
+            Integer timeTakenSec,
+            String answerText
     ) {}
 
     public record SubmitTestRequest(
@@ -70,7 +72,10 @@ public class TestDto {
             boolean notAttempted,
             BigDecimal marksObtained,
             String explanation,
-            Question.Difficulty difficulty
+            Question.Difficulty difficulty,
+            String questionType,
+            String correctText,
+            String answerText
     ) {}
 
     public record TestResultDto(
@@ -116,6 +121,9 @@ public class TestDto {
             Question.Answer correctAnswer,
             boolean correct,
             boolean notAttempted,
-            String explanation
+            String explanation,
+            String questionType,
+            String correctText,
+            String answerText
     ) {}
 }

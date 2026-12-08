@@ -34,6 +34,10 @@ public class QuestionAttempt {
     @Column(name = "selected_answer", length = 1)
     private Question.Answer selectedAnswer;
 
+    /** The student's written answer for FILL_BLANK and SHORT_ANSWER questions. */
+    @Column(name = "answer_text", length = 500)
+    private String answerText;
+
     @Column(name = "is_correct")
     private Boolean correct;
 

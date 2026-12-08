@@ -46,10 +46,11 @@ Node.js Gateway (:3000)  ── proxy ──►  Spring Boot API (:8080)  ──
 3. **Adaptive testing engine**
    - Start timed tests; questions adapt to ability in real-time
    - Per-subject scoring, knowledge-gap detection, auto-submit on expiry
+   - AI-generated weakness summaries on My Results (Gemini/OpenAI, offline fallback)
 
 4. **Question bank (3,000 MCQs seeded)**
    - 1,000 beginner / 1,000 intermediate / 1,000 advanced
-   - Filtering, daily practice sets, bookmarking, attempt tracking
+   - Filtering and attempt tracking
 
 5. **Weak-subject & knowledge-gap detection**
    - Mastery levels per topic, priority-ranked weak subjects

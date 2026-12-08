@@ -15,7 +15,7 @@ login, profile data, test answers, chat messages, content management and OTP ema
 
 ```mermaid
 flowchart LR
-    S[<b>STUDENT</b><br/>external entity] <-->|login/register, profile,<br/>test answers, chat,<br/>practice attempts| SYS
+    S[<b>STUDENT</b><br/>external entity] <-->|login/register, profile,<br/>test answers, chat| SYS
     A[<b>ADMIN</b><br/>external entity] <-->|manage users, subjects,<br/>questions, reports| SYS
     EM[<b>EMAIL SERVICE</b><br/>external entity] <-->|OTP verify account,<br/>reset password| SYS
 
@@ -37,7 +37,7 @@ flowchart LR
 
 | Direction | Flow |
 |-----------|------|
-| Student → System | credentials, profile updates, test answers, chat messages, practice submissions |
+| Student → System | credentials, profile updates, test answers, chat messages |
 | System → Student | predictions + SHAP/LIME explanations, adaptive questions, study plans, reports, notifications |
 | Admin → System | admin credentials, content-management data, user moderation |
 | System → Email | OTP verification / password-reset codes |
@@ -113,7 +113,7 @@ flowchart TB
 | D1  | users, roles, otp, login_history |
 | D2  | tests (adaptive/practice/chapter/final) |
 | D3  | questions (3,000 MCQs seeded) |
-| D4  | test_questions, practice_questions |
+| D4  | test_questions, question_serves |
 | D5  | test_results (correct/incorrect/skipped, grade) |
 | D6  | predictions (model, score, risk, confidence, feature importance JSON) |
 | D7  | weak_subjects (weakness score, priority rank) |

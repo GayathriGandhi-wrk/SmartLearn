@@ -36,8 +36,8 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
     /** Questions in a topic the student has already been served, for de-duplication. */
     @Query("""
             SELECT q.questionText FROM Question q
-              JOIN PracticeQuestion p ON p.question = q
-             WHERE p.student.id = :studentId AND q.topic.id = :topicId
+              JOIN QuestionServe s ON s.question = q
+             WHERE s.student.id = :studentId AND q.topic.id = :topicId
             """)
     List<String> findServedTextsForStudent(@Param("studentId") Long studentId,
                                            @Param("topicId") Long topicId);
@@ -47,4 +47,25 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     @Query("SELECT q FROM Question q WHERE q.topic.id = :topicId AND q.active = true ORDER BY RAND()")
     List<Question> findByTopicActive(@Param("topicId") Long topicId);
+
+    /**
+     * Multiple-choice questions from the rest of a subject's bank, used to top up
+     * a learned test when its own topic has too few. Only complete MCQs are
+     * returned, because the Adaptive Test screen always renders four options.
+     */
+    @Query("""
+            SELECT q FROM Question q
+             WHERE q.topic.subject.id = :subjectId
+               AND q.active = true
+               AND q.questionType = 'MCQ'
+               AND q.optionA <> '' AND q.optionB <> '' AND q.optionC <> '' AND q.optionD <> ''
+             ORDER BY RAND()
+            """)
+    List<Question> findMcqBySubject(@Param("subjectId") Long subjectId);
+
+    /** Questions whose text or written answer mentions a keyword from a student's chat. */
+    @Query("SELECT q FROM Question q WHERE q.active = true AND "
+            + "(LOWER(q.questionText) LIKE LOWER(CONCAT('%', :term, '%')) "
+            + "OR LOWER(q.correctText) LIKE LOWER(CONCAT('%', :term, '%')))")
+    List<Question> searchByQuestionText(@Param("term") String term);
 }

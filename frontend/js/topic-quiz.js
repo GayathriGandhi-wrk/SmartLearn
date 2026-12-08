@@ -288,6 +288,14 @@
       // Also lets the host page say when playback moves, so the panel can keep
       // the "you have watched..." line current without polling the player itself.
       refresh: () => renderQueue(),
+      // Flushes the player position to the backend, so a host page can build the
+      // test from exactly the part the student watched before sending them on.
+      pushProgress: () => pushProgress(),
+      // The view id of the most recent resource that was successfully recorded.
+      lastViewId: () => {
+        const withView = [...state.opened].reverse().find((r) => r.viewId);
+        return withView ? withView.viewId : null;
+      },
       state,
     };
   }

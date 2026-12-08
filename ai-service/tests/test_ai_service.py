@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.preprocessing import DataPreprocessor, map_score_to_grade, map_score_to_risk
 from app.models import ModelManager
+from app.chatbot import ChatbotService
 
 
 @pytest.fixture(scope="module")
@@ -60,3 +61,75 @@ def test_predictions_are_in_range(model_manager):
 def test_all_models_trained(model_manager):
     assert set(model_manager.models.keys()) == {
         "random_forest", "gradient_boosting", "xgboost", "decision_tree"}
+
+
+def test_chatbot_answers_the_concept_that_was_asked():
+    bot = ChatbotService()
+    answer = bot.chat("Explain normalization with an example", provider="rule")
+    assert "redundancy" in answer["reply"]
+    assert answer["intent"] == "CONCEPT_EXPLANATION"
+
+
+def test_chatbot_comparison_mentions_both_concepts():
+    bot = ChatbotService()
+    answer = bot.chat("difference between stack and queue", provider="rule")
+    assert "LIFO" in answer["reply"]
+    assert "FIFO" in answer["reply"]
+
+
+def test_chatbot_uses_student_context():
+    bot = ChatbotService()
+    answer = bot.chat("What is dynamic programming?", provider="rule",
+                      context={"weak_subjects": [{"subject": "Data Structures & Algorithms"}]})
+    assert "Data Structures & Algorithms" in answer["reply"]
+
+
+def test_chatbot_answers_exact_syllabus_question_from_database():
+    bot = ChatbotService()
+    answer = bot.chat("Which layer of the OSI model handles routing?", provider="rule",
+                      context={"topics": [{
+                          "kind": "question",
+                          "question": "Which layer of the OSI model handles routing?",
+                          "answer": "Option B: Network layer",
+                          "explanation": "Routers operate at the network layer.",
+                          "topic": "OSI Model",
+                          "subject": "Computer Networks",
+                      }]})
+    assert "Option B: Network layer" in answer["reply"]
+    assert "Routers operate" in answer["reply"]
+    assert answer["intent"] == "SYLLABUS_QUESTION"
+
+
+def test_chatbot_prefers_live_database_topic_over_static_catalogue():
+    bot = ChatbotService()
+    answer = bot.chat("Tell me about clinical pathology", provider="rule",
+                      context={"topics": [{
+                          "kind": "topic",
+                          "name": "Clinical Pathology",
+                          "description": "Laboratory diagnosis of disease",
+                          "subject": "Medicine",
+                          "difficulty": "ADVANCED",
+                          "hours": 4,
+                      }]})
+    assert "Clinical Pathology" in answer["reply"]
+    assert "Medicine" in answer["reply"]
+
+
+def test_chatbot_fallback_uses_exact_question_words():
+    bot = ChatbotService()
+    answer = bot.chat("Explain hepatic encephalopathy grading", provider="rule")
+    assert "hepatic" in answer["reply"]
+    assert "encephalopathy" in answer["reply"]
+    assert "grading" in answer["reply"]
+
+
+def test_chatbot_performance_answer_uses_student_prediction():
+    bot = ChatbotService()
+    answer = bot.chat(
+        "What is my predicted grade and risk?",
+        provider="rule",
+        context={"predicted_grade": "B+", "predicted_score": 78, "risk_level": "MEDIUM"},
+    )
+    assert "B+" in answer["reply"]
+    assert "MEDIUM" in answer["reply"]
+    assert answer["intent"] == "PERFORMANCE_INSIGHT"

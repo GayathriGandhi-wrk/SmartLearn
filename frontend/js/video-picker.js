@@ -47,11 +47,10 @@
     };
   }
 
-  // enablejsapi=1 keeps the embed scriptable, so playback can be controlled
-  // from the page instead of only through YouTube's own controls.
-   
+// enablejsapi=1 keeps the embed scriptable, so playback can be controlled
+// from the page instead of only through YouTube's own controls.
 const embedUrl = (videoId) =>
-  `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0`;
+  `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&enablejsapi=1`;
 
 
   /** The player markup. Only ever called with a validated 11-char video ID. */
@@ -61,7 +60,109 @@ const embedUrl = (videoId) =>
       title="${attr(title || "Video player")}"
       referrerpolicy="strict-origin-when-cross-origin"
       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+      enablejsapi="1"
       allowfullscreen></iframe>`;
+  }
+
+  // ---- YouTube IFrame API player ------------------------------------- //
+  // The plain iframe above cannot tell us when a video finishes, which the
+  // "Video Completed" flow needs. mountPlayer uses the official IFrame API so
+  // the page hears the ENDED event and can offer the exam.
+  let ytApiPromise = null;
+
+  function loadYtApi() {
+    if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
+    if (ytApiPromise) return ytApiPromise;
+    ytApiPromise = new Promise((resolve) => {
+      const previous = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = function () {
+        if (typeof previous === "function") previous();
+        resolve(window.YT);
+      };
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+    });
+    return ytApiPromise;
+  }
+
+  /**
+   * Mounts a scriptable YouTube player into `host`.
+   * opts: { onReady(), onProgress({watchedSeconds, durationSeconds}), onEnded() }
+   * Returns an object with a `position()` accessor, or null when the video ID
+   * is not playable.
+   */
+  function mountPlayer(host, video, opts) {
+    const o = opts || {};
+    if (!host) return null;
+    const videoId = video && video.videoId;
+    if (!VIDEO_ID_RE.test(String(videoId || ""))) {
+      host.innerHTML = `<div class="alert alert-warning mb-0 small">
+        <i class="bi bi-info-circle me-1"></i>That video cannot be played here.</div>`;
+      return null;
+    }
+
+    host.classList.add("learn-frame-wrap");
+    host.innerHTML = `<div class="learn-frame" id="yt-frame-${Date.now()}-${Math.floor(Math.random() * 1000)}"></div>`;
+    const target = host.firstElementChild;
+
+    const number = (n) => { const v = Number(n); return Number.isFinite(v) ? v : 0; };
+    let player = null;
+    let pollTimer = null;
+    let maxWatched = 0;
+
+    const sample = () => {
+      if (!player || typeof player.getCurrentTime !== "function") return;
+      const current = number(player.getCurrentTime());
+      const duration = number(player.getDuration());
+      if (current > maxWatched) maxWatched = current;
+      if (o.onProgress) o.onProgress({ watchedSeconds: Math.floor(maxWatched), durationSeconds: Math.floor(duration) });
+    };
+    const stopPoll = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } sample(); };
+    const startPoll = () => { if (!pollTimer) pollTimer = setInterval(sample, 5000); };
+
+    loadYtApi().then((YT) => {
+      player = new YT.Player(target, {
+        videoId: videoId,
+        width: "100%",
+        height: "100%",
+        playerVars: { rel: 0, modestbranding: 1, origin: window.location.origin },
+        events: {
+          onReady: () => {
+            // The API replaces our div with its own iframe, which does not carry
+            // our classes, so stretch it to fill the aspect-ratio wrapper.
+            const frame = host.querySelector("iframe");
+            if (frame) { frame.style.width = "100%"; frame.style.height = "100%"; frame.style.border = "0"; frame.style.display = "block"; }
+            if (o.onReady) o.onReady();
+          },
+          onStateChange: (event) => {
+            if (event.data === YT.PlayerState.PLAYING) {
+              startPoll();
+            } else if (event.data === YT.PlayerState.PAUSED) {
+              stopPoll();
+            } else if (event.data === YT.PlayerState.ENDED) {
+              stopPoll();
+              const duration = number(player.getDuration());
+              const watched = duration > 0 ? duration : maxWatched;
+              maxWatched = Math.max(maxWatched, watched);
+              if (o.onProgress) o.onProgress({ watchedSeconds: Math.floor(maxWatched), durationSeconds: Math.floor(duration) });
+              if (o.onEnded) o.onEnded();
+            }
+          },
+        },
+      });
+    }).catch(() => {
+      host.innerHTML = `<div class="alert alert-warning mb-0 small">
+        <i class="bi bi-info-circle me-1"></i>The video player could not be loaded.</div>`;
+    });
+
+    return {
+      position() {
+        const duration = player && typeof player.getDuration === "function" ? number(player.getDuration()) : 0;
+        return { watchedSeconds: Math.floor(maxWatched), durationSeconds: Math.floor(duration) };
+      },
+      stop() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } },
+    };
   }
 
   const search = (q) => window.API.get(`/videos/search?q=${encodeURIComponent(q)}`);
@@ -189,5 +290,5 @@ const embedUrl = (videoId) =>
     if (o.autoSearch !== false) doSearch();
   }
 
-  window.VideoPicker = { httpUrl, youtubeInfo, playerHtml, embedUrl, search, mount, VIDEO_ID_RE };
+  window.VideoPicker = { httpUrl, youtubeInfo, playerHtml, embedUrl, search, mount, mountPlayer, VIDEO_ID_RE };
 })();

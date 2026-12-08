@@ -44,24 +44,4 @@ public class QuestionDto {
             long advancedCount,
             java.util.List<QuestionResponse> questions
     ) {}
-
-    public record PracticeResponse(
-            Long practiceId,
-            Long questionId,
-            String questionText,
-            String optionA,
-            String optionB,
-            String optionC,
-            String optionD,
-            Question.Difficulty difficulty,
-            String explanation,
-            boolean bookmarked,
-            boolean solved,
-            int attemptCount
-    ) {}
-
-    public record AttemptRequest(
-            Question.Answer selectedAnswer,
-            Integer timeTakenSec
-    ) {}
 }

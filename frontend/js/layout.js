@@ -128,7 +128,6 @@
       { header: "Assessments", items: [
         { label: "Adaptive Test", icon: "clipboard-check", href: "/pages/student/adaptive-test.html" },
         { label: "My Results", icon: "trophy", href: "/pages/student/test-result.html" },
-        { label: "Practice", icon: "pen", href: "/pages/student/practice-questions.html" },
       ]},
       { header: "AI Tools", items: [
         { label: "Predict My Score", icon: "crystal", href: "/pages/student/prediction.html" },

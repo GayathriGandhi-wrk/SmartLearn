@@ -1,0 +1,62 @@
+2026-12-08 19:21:24,059 - werkzeug - INFO - [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:5000
+ * Running on http://192.168.1.47:5000
+2026-12-08 19:21:24,061 - werkzeug - INFO - [33mPress CTRL+C to quit[0m
+2026-12-08 19:21:24,066 - werkzeug - INFO -  * Restarting with stat
+2026-12-08 19:21:30,099 - werkzeug - WARNING -  * Debugger is active!
+2026-12-08 19:21:30,120 - werkzeug - INFO -  * Debugger PIN: 115-462-702
+2026-12-08 19:21:42,061 - google_genai.models - INFO - AFC is enabled with max remote calls: 10.
+2026-12-08 19:21:42,295 - httpx - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent "HTTP/1.1 401 Unauthorized"
+2026-12-08 19:21:42,297 - question_generator - WARNING - Question generation via gemini failed: 401 UNAUTHENTICATED. {'error': {'code': 401, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'UNAUTHENTICATED', 'details': [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', 'reason': 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'metadata': {'method': 'google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent', 'service': 'generativelanguage.googleapis.com'}}]}}
+2026-12-08 19:21:42,302 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:21:42] "POST /api/generate-questions HTTP/1.1" 200 -
+2026-12-08 19:22:06,784 - google_genai.models - INFO - AFC is enabled with max remote calls: 10.
+2026-12-08 19:22:06,932 - httpx - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent "HTTP/1.1 401 Unauthorized"
+2026-12-08 19:22:06,940 - question_generator - WARNING - Question generation via gemini failed: 401 UNAUTHENTICATED. {'error': {'code': 401, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'UNAUTHENTICATED', 'details': [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', 'reason': 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'metadata': {'method': 'google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent', 'service': 'generativelanguage.googleapis.com'}}]}}
+2026-12-08 19:22:06,943 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:22:06] "POST /api/generate-questions HTTP/1.1" 200 -
+2026-12-08 19:22:07,242 - google_genai.models - INFO - AFC is enabled with max remote calls: 10.
+2026-12-08 19:22:07,586 - httpx - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent "HTTP/1.1 401 Unauthorized"
+2026-12-08 19:22:07,588 - question_generator - WARNING - Question generation via gemini failed: 401 UNAUTHENTICATED. {'error': {'code': 401, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'UNAUTHENTICATED', 'details': [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', 'reason': 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'metadata': {'method': 'google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent', 'service': 'generativelanguage.googleapis.com'}}]}}
+2026-12-08 19:22:07,591 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:22:07] "POST /api/generate-questions HTTP/1.1" 200 -
+2026-12-08 19:22:07,665 - google_genai.models - INFO - AFC is enabled with max remote calls: 10.
+2026-12-08 19:22:07,784 - httpx - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent "HTTP/1.1 401 Unauthorized"
+2026-12-08 19:22:07,792 - question_generator - WARNING - Question generation via gemini failed: 401 UNAUTHENTICATED. {'error': {'code': 401, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'UNAUTHENTICATED', 'details': [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', 'reason': 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'metadata': {'service': 'generativelanguage.googleapis.com', 'method': 'google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent'}}]}}
+2026-12-08 19:22:07,794 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:22:07] "POST /api/generate-questions HTTP/1.1" 200 -
+2026-12-08 19:28:09,549 - google_genai.models - INFO - AFC is enabled with max remote calls: 10.
+2026-12-08 19:28:09,762 - httpx - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent "HTTP/1.1 401 Unauthorized"
+2026-12-08 19:28:09,765 - question_generator - WARNING - Question generation via gemini failed: 401 UNAUTHENTICATED. {'error': {'code': 401, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'UNAUTHENTICATED', 'details': [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', 'reason': 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'metadata': {'service': 'generativelanguage.googleapis.com', 'method': 'google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent'}}]}}
+2026-12-08 19:28:09,772 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:28:09] "POST /api/generate-questions HTTP/1.1" 200 -
+2026-12-08 19:28:09,981 - google_genai.models - INFO - AFC is enabled with max remote calls: 10.
+2026-12-08 19:28:10,170 - httpx - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent "HTTP/1.1 401 Unauthorized"
+2026-12-08 19:28:10,178 - question_generator - WARNING - Question generation via gemini failed: 401 UNAUTHENTICATED. {'error': {'code': 401, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'UNAUTHENTICATED', 'details': [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', 'reason': 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'metadata': {'service': 'generativelanguage.googleapis.com', 'method': 'google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent'}}]}}
+2026-12-08 19:28:10,181 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:28:10] "POST /api/generate-questions HTTP/1.1" 200 -
+2026-12-08 19:28:10,261 - google_genai.models - INFO - AFC is enabled with max remote calls: 10.
+2026-12-08 19:28:10,544 - httpx - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent "HTTP/1.1 401 Unauthorized"
+2026-12-08 19:28:10,552 - question_generator - WARNING - Question generation via gemini failed: 401 UNAUTHENTICATED. {'error': {'code': 401, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'UNAUTHENTICATED', 'details': [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', 'reason': 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'metadata': {'service': 'generativelanguage.googleapis.com', 'method': 'google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent'}}]}}
+2026-12-08 19:28:10,554 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:28:10] "POST /api/generate-questions HTTP/1.1" 200 -
+2026-12-08 19:29:38,067 - google_genai.models - INFO - AFC is enabled with max remote calls: 10.
+2026-12-08 19:29:38,247 - httpx - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent "HTTP/1.1 401 Unauthorized"
+2026-12-08 19:29:38,249 - question_generator - WARNING - Question generation via gemini failed: 401 UNAUTHENTICATED. {'error': {'code': 401, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'UNAUTHENTICATED', 'details': [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', 'reason': 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'metadata': {'method': 'google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent', 'service': 'generativelanguage.googleapis.com'}}]}}
+2026-12-08 19:29:38,252 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:29:38] "POST /api/generate-questions HTTP/1.1" 200 -
+2026-12-08 19:29:38,307 - google_genai.models - INFO - AFC is enabled with max remote calls: 10.
+2026-12-08 19:29:38,441 - httpx - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent "HTTP/1.1 401 Unauthorized"
+2026-12-08 19:29:38,449 - question_generator - WARNING - Question generation via gemini failed: 401 UNAUTHENTICATED. {'error': {'code': 401, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'UNAUTHENTICATED', 'details': [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', 'reason': 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'metadata': {'service': 'generativelanguage.googleapis.com', 'method': 'google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent'}}]}}
+2026-12-08 19:29:38,456 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:29:38] "POST /api/generate-questions HTTP/1.1" 200 -
+2026-12-08 19:29:38,544 - google_genai.models - INFO - AFC is enabled with max remote calls: 10.
+2026-12-08 19:29:38,717 - httpx - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent "HTTP/1.1 401 Unauthorized"
+2026-12-08 19:29:38,719 - question_generator - WARNING - Question generation via gemini failed: 401 UNAUTHENTICATED. {'error': {'code': 401, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'UNAUTHENTICATED', 'details': [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', 'reason': 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'metadata': {'method': 'google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent', 'service': 'generativelanguage.googleapis.com'}}]}}
+2026-12-08 19:29:38,722 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:29:38] "POST /api/generate-questions HTTP/1.1" 200 -
+2026-12-08 19:30:01,717 - google_genai.models - INFO - AFC is enabled with max remote calls: 10.
+2026-12-08 19:30:01,873 - httpx - INFO - HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 401 Unauthorized"
+2026-12-08 19:30:01,882 - weakness_summarizer - WARNING - Weakness summary via gemini failed: 401 UNAUTHENTICATED. {'error': {'code': 401, 'message': 'API key not valid. Please pass a valid API key.', 'status': 'UNAUTHENTICATED', 'details': [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', 'reason': 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'metadata': {'service': 'generativelanguage.googleapis.com', 'method': 'google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent'}}]}}
+2026-12-08 19:30:01,885 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:30:01] "POST /api/weakness-summary HTTP/1.1" 200 -
+2026-12-08 19:44:21,123 - content_extractor - INFO - BsVIPnIeYFs: youtube-transcript-api is not installed
+2026-12-08 19:44:21,205 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:44:21] "POST /api/extract-content HTTP/1.1" 200 -
+2026-12-08 19:44:36,911 - content_extractor - INFO - mi--nGzvIT0: youtube-transcript-api is not installed
+2026-12-08 19:44:36,912 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:44:36] "POST /api/extract-content HTTP/1.1" 200 -
+2026-12-08 19:44:36,940 - content_extractor - INFO - 1Dx7LDwINLU: youtube-transcript-api is not installed
+2026-12-08 19:44:36,942 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:44:36] "POST /api/extract-content HTTP/1.1" 200 -
+2026-12-08 19:44:36,949 - content_extractor - INFO - QN4hqLdC48g: youtube-transcript-api is not installed
+2026-12-08 19:44:36,950 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:44:36] "POST /api/extract-content HTTP/1.1" 200 -
+2026-12-08 19:44:36,957 - content_extractor - INFO - kmggUcIFm30: youtube-transcript-api is not installed
+2026-12-08 19:44:36,957 - werkzeug - INFO - 127.0.0.1 - - [08/Dec/2026 19:44:36] "POST /api/extract-content HTTP/1.1" 200 -

@@ -16,6 +16,8 @@ public interface SubjectService {
 
     List<SubjectDto.TopicResponse> listTopics(Long subjectId);
 
+    SubjectDto.TopicResponse markTopicCompleted(Long topicId);
+
     SubjectDto.PerformanceResponse getPerformance(Long studentId);
 
     void saveSubjectMarks(List<SubjectDto.SubjectMarksRequest> requests, Long studentId);

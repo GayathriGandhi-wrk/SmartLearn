@@ -7,8 +7,8 @@ import com.student.performance.entity.Subject;
 import com.student.performance.entity.TestQuestion;
 import com.student.performance.entity.Topic;
 import com.student.performance.exception.ResourceNotFoundException;
-import com.student.performance.repository.PracticeQuestionRepository;
 import com.student.performance.repository.QuestionRepository;
+import com.student.performance.repository.QuestionServeRepository;
 import com.student.performance.repository.ResourceViewRepository;
 import com.student.performance.repository.TestQuestionRepository;
 import com.student.performance.repository.TestRepository;
@@ -47,7 +47,7 @@ class TopicResourceServiceImplTest {
 
     private ResourceViewRepository resourceViewRepository;
     private QuestionRepository questionRepository;
-    private PracticeQuestionRepository practiceRepository;
+    private QuestionServeRepository questionServeRepository;
     private TopicRepository topicRepository;
     private TestRepository testRepository;
     private TestQuestionRepository testQuestionRepository;
@@ -65,7 +65,7 @@ class TopicResourceServiceImplTest {
     void setUp() {
         resourceViewRepository = mock(ResourceViewRepository.class);
         questionRepository = mock(QuestionRepository.class);
-        practiceRepository = mock(PracticeQuestionRepository.class);
+        questionServeRepository = mock(QuestionServeRepository.class);
         topicRepository = mock(TopicRepository.class);
         testRepository = mock(TestRepository.class);
         testQuestionRepository = mock(TestQuestionRepository.class);
@@ -104,9 +104,9 @@ class TopicResourceServiceImplTest {
                         .map(Question::getQuestionText)
                         .filter(java.util.Objects::nonNull)
                         .toList());
-        when(practiceRepository.findServedQuestionIds(42L))
+        when(questionServeRepository.findServedQuestionIds(42L))
                 .thenAnswer(inv -> new ArrayList<>(saved));
-        when(practiceRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(questionServeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(resourceViewRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         // Tests need their generated id back, the way a real save would.
@@ -126,7 +126,7 @@ class TopicResourceServiceImplTest {
         });
 
         service = new TopicResourceServiceImpl(resourceViewRepository, questionRepository,
-                practiceRepository, topicRepository, testRepository, testQuestionRepository,
+                questionServeRepository, topicRepository, testRepository, testQuestionRepository,
                 aiServiceClient, questionService, securityUtils);
     }
 
@@ -261,9 +261,57 @@ class TopicResourceServiceImplTest {
         seeded.setSource(Question.Source.SEED);
         when(questionRepository.findByTopicActive(7L)).thenReturn(List.of(seeded));
 
-        TopicResourceDto.GenerateResponse response = generate(3);
+        TopicResourceDto.GenerateResponse response = generate(1);
         assertThat(response.questions()).hasSize(1);
         assertThat(response.fromBank()).isTrue();
+    }
+
+    @Test
+    @DisplayName("a topic with an empty bank is topped up from the rest of the subject")
+    void topsUpFromSubjectBankWhenTheTopicHasNoQuestions() {
+        when(aiServiceClient.generateQuestions(any(), any(), any(), any(), anyInt(), any(), any(), any()))
+                .thenReturn(Map.of("available", false));
+
+        Question sibling = new Question();
+        sibling.setQuestionId(600L);
+        sibling.setQuestionText("Subject bank question");
+        sibling.setOptionA("a"); sibling.setOptionB("b"); sibling.setOptionC("c"); sibling.setOptionD("d");
+        sibling.setCorrectAnswer(Question.Answer.B);
+        sibling.setDifficulty(Question.Difficulty.INTERMEDIATE);
+        sibling.setQuestionType("MCQ");
+        sibling.setSource(Question.Source.SEED);
+        when(questionRepository.findMcqBySubject(1L)).thenReturn(List.of(sibling));
+        // The offline pool is exhausted first; the subject bank is the last resort.
+        when(questionRepository.existsByContentHash(anyString())).thenReturn(true);
+
+        TopicResourceDto.GenerateResponse response = generate(1);
+
+        assertThat(response.questions()).hasSize(1);
+        assertThat(response.questions().get(0).questionId()).isEqualTo(600L);
+        assertThat(response.fromBank()).isTrue();
+    }
+
+    @Test
+    @DisplayName("the offline generator fills a full test when the AI service is down")
+    void offlineGeneratorFillsTheBatch() {
+        when(aiServiceClient.generateQuestions(any(), any(), any(), any(), anyInt(), any(), any(), any()))
+                .thenReturn(Map.of("available", false));
+
+        TopicResourceDto.GenerateResponse response = generate(20);
+
+        assertThat(response.questions()).hasSize(20);
+        assertThat(response.testId()).isEqualTo(900L);
+        assertThat(response.durationMinutes()).isEqualTo(30);
+        assertThat(response.questions()).allMatch(q ->
+                q.optionA() != null && !q.optionA().isBlank()
+                        && q.optionB() != null && !q.optionB().isBlank()
+                        && q.optionC() != null && !q.optionC().isBlank()
+                        && q.optionD() != null && !q.optionD().isBlank());
+        assertThat(response.questions().stream().map(TopicResourceDto.GeneratedQuestion::questionText))
+                .doesNotHaveDuplicates();
+        assertThat(response.questions()).allMatch(q -> q.questionText().contains("Pointers"));
+        // The questions stay on the topic rather than borrowing another topic's.
+        verify(questionRepository, never()).findMcqBySubject(anyLong());
     }
 
     @Test
@@ -273,7 +321,6 @@ class TopicResourceServiceImplTest {
                 .thenAnswer(inv -> aiReply(1, "Q", List.of()));
         TopicResourceDto.GeneratedQuestion q = generate(1).questions().get(0);
         when(questionRepository.findById(q.questionId())).thenReturn(Optional.of(pool.get(q.questionId())));
-        when(practiceRepository.findByStudentAndQuestion(any(), any())).thenReturn(Optional.empty());
 
         TopicResourceDto.AnswerResponse response =
                 service.answer(q.questionId(), new TopicResourceDto.AnswerRequest(Question.Answer.A));
@@ -365,8 +412,8 @@ class TopicResourceServiceImplTest {
         TopicResourceDto.GenerateResponse response = generate(3);
 
         assertThat(response.testId()).isEqualTo(900L);
-        // 3 questions would be 6 minutes, but a test never runs under 10.
-        assertThat(response.durationMinutes()).isEqualTo(10);
+        // A learned check always runs for 30 minutes, whatever its size.
+        assertThat(response.durationMinutes()).isEqualTo(30);
 
         var captor = org.mockito.ArgumentCaptor.forClass(com.student.performance.entity.Test.class);
         verify(testRepository).save(captor.capture());
@@ -448,8 +495,8 @@ class TopicResourceServiceImplTest {
     }
 
     @Test
-    @DisplayName("the question count scales with the size of the concept, between 10 and 20")
-    void questionCountFollowsTheSizeOfTheConcept() {
+    @DisplayName("every concept test holds twenty questions")
+    void questionCountIsAlwaysTwenty() {
         Topic narrow = new Topic();
         narrow.setEstimatedHours(1);
         Topic wide = new Topic();
@@ -457,26 +504,26 @@ class TopicResourceServiceImplTest {
         Topic huge = new Topic();
         huge.setEstimatedHours(40);
 
-        assertThat(TopicResourceServiceImpl.conceptQuestionCount(narrow)).isEqualTo(10);
-        assertThat(TopicResourceServiceImpl.conceptQuestionCount(wide)).isEqualTo(17);
-        // Never runs past the cap, however wide the topic is declared to be.
+        assertThat(TopicResourceServiceImpl.conceptQuestionCount(narrow)).isEqualTo(20);
+        assertThat(TopicResourceServiceImpl.conceptQuestionCount(wide)).isEqualTo(20);
         assertThat(TopicResourceServiceImpl.conceptQuestionCount(huge)).isEqualTo(20);
-        assertThat(TopicResourceServiceImpl.conceptQuestionCount(null)).isEqualTo(10);
+        assertThat(TopicResourceServiceImpl.conceptQuestionCount(null)).isEqualTo(20);
     }
 
     @Test
-    @DisplayName("no explicit count means the concept decides, and the topic is named as the concept")
+    @DisplayName("no explicit count means twenty questions, and the topic is named as the concept")
     void omittedCountUsesTheConceptAndPassesItToTheModel() {
         when(aiServiceClient.generateQuestions(any(), any(), any(), any(), anyInt(), any(), any(), any()))
-                .thenAnswer(inv -> smartReply(10, inv.getArgument(5)));
+                .thenAnswer(inv -> smartReply(20, inv.getArgument(5)));
 
         // No count in the request at all.
         TopicResourceDto.GenerateResponse response =
                 service.generate(7L, new TopicResourceDto.GenerateRequest(null, null, null, null, null));
 
-        assertThat(response.requested()).isEqualTo(10);
+        assertThat(response.requested()).isEqualTo(20);
+        assertThat(response.durationMinutes()).isEqualTo(30);
         var captor = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(aiServiceClient).generateQuestions(any(), any(), any(), any(), eq(10), any(), captor.capture(), any());
+        verify(aiServiceClient).generateQuestions(any(), any(), any(), any(), eq(20), any(), captor.capture(), any());
         // The model is told what the concept is, so the questions stay on it
         // instead of wandering across the whole subject.
         assertThat(captor.getValue()).contains("Pointers");
@@ -500,7 +547,8 @@ class TopicResourceServiceImplTest {
         assertThat(p.topicName()).isEqualTo("Pointers");
         assertThat(p.subjectName()).isEqualTo("C Programming");
         assertThat(p.resourceCount()).isEqualTo(3);
-        assertThat(p.questionCount()).isEqualTo(12);
+        assertThat(p.questionCount()).isEqualTo(20);
+        assertThat(p.durationMinutes()).isEqualTo(30);
     }
 
     @Test

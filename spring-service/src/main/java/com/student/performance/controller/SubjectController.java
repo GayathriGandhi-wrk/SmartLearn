@@ -38,9 +38,16 @@ public class SubjectController {
     }
 
     @GetMapping("/{subjectId}/topics")
-    @Operation(summary = "List topics for a subject")
+    @Operation(summary = "List topics for a subject, including the student's completion badges")
     public ResponseEntity<ApiResponse<List<SubjectDto.TopicResponse>>> listTopics(@PathVariable Long subjectId) {
         return ResponseEntity.ok(ApiResponse.ok(subjectService.listTopics(subjectId)));
+    }
+
+    @PostMapping("/topics/{topicId}/complete")
+    @Operation(summary = "Mark a topic completed for the current student")
+    public ResponseEntity<ApiResponse<SubjectDto.TopicResponse>> completeTopic(@PathVariable Long topicId) {
+        return ResponseEntity.ok(ApiResponse.ok("Topic marked as completed",
+                subjectService.markTopicCompleted(topicId)));
     }
 
     @GetMapping("/performance")

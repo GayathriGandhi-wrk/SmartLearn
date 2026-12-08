@@ -45,6 +45,13 @@ public class Question {
     @Column(name = "correct_answer", nullable = false, length = 1)
     private Answer correctAnswer;
 
+    /**
+     * The expected answer for written question types (FILL_BLANK, SHORT_ANSWER).
+     * Null for MCQ, where {@link #correctAnswer} holds the letter.
+     */
+    @Column(name = "correct_text", length = 500)
+    private String correctText;
+
     @Column(columnDefinition = "TEXT")
     private String explanation;
 

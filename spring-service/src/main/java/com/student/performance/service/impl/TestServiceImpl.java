@@ -19,6 +19,7 @@ import com.student.performance.repository.TestQuestionRepository;
 import com.student.performance.repository.TestRepository;
 import com.student.performance.repository.TestResultRepository;
 import com.student.performance.repository.TopicRepository;
+import com.student.performance.service.AiServiceClient;
 import com.student.performance.service.NotificationService;
 import com.student.performance.service.TestService;
 import com.student.performance.util.SecurityUtils;
@@ -33,6 +34,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -52,6 +54,7 @@ public class TestServiceImpl implements TestService {
     private final SubjectRepository subjectRepository;
     private final TopicRepository topicRepository;
     private final NotificationService notificationService;
+    private final AiServiceClient aiServiceClient;
     private final SecurityUtils securityUtils;
 
     public TestServiceImpl(TestRepository testRepository,
@@ -63,6 +66,7 @@ public class TestServiceImpl implements TestService {
                            SubjectRepository subjectRepository,
                            TopicRepository topicRepository,
                            NotificationService notificationService,
+                           AiServiceClient aiServiceClient,
                            SecurityUtils securityUtils) {
         this.testRepository = testRepository;
         this.testQuestionRepository = testQuestionRepository;
@@ -73,6 +77,7 @@ public class TestServiceImpl implements TestService {
         this.subjectRepository = subjectRepository;
         this.topicRepository = topicRepository;
         this.notificationService = notificationService;
+        this.aiServiceClient = aiServiceClient;
         this.securityUtils = securityUtils;
     }
 
@@ -184,9 +189,23 @@ public class TestServiceImpl implements TestService {
         for (TestQuestion tq : tqs) {
             TestDto.SubmitAnswerRequest answer = answerMap.get(tq.getTestQuestionId());
             Question q = tq.getQuestion();
-            if (answer != null && answer.selectedAnswer() != null) {
-                tq.setSelectedAnswer(answer.selectedAnswer());
-                boolean isCorrect = answer.selectedAnswer() == q.getCorrectAnswer();
+            boolean isMcq = isMcq(q);
+            // An MCQ is attempted when a letter is picked; a written question is
+            // attempted when text was typed. Either way an empty answer is skipped.
+            boolean attempted = answer != null && (isMcq
+                    ? answer.selectedAnswer() != null
+                    : !isBlank(answer.answerText()));
+            if (attempted) {
+                if (isMcq) {
+                    tq.setSelectedAnswer(answer.selectedAnswer());
+                    tq.setAnswerText(null);
+                } else {
+                    tq.setSelectedAnswer(null);
+                    tq.setAnswerText(truncate(answer.answerText()));
+                }
+                boolean isCorrect = isMcq
+                        ? answer.selectedAnswer() == q.getCorrectAnswer()
+                        : gradeText(q, answer.answerText());
                 tq.setCorrect(isCorrect);
                 tq.setMarksObtained(isCorrect ? q.getMarks() : BigDecimal.ZERO);
                 tq.setTimeTakenSec(answer.timeTakenSec());
@@ -235,6 +254,66 @@ public class TestServiceImpl implements TestService {
     }
 
     @Override
+    public Map<String, Object> weaknessSummary(Long testId, Long studentId) {
+        // Re-read the result from the database instead of trusting a payload
+        // from the browser: getResult also checks that the test is the
+        // current student's.
+        TestDto.TestResultDto result = getResult(testId, studentId);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("title", result.title());
+        body.put("percentage", result.percentage());
+        body.put("grade", result.grade());
+        body.put("total_questions", result.totalQuestions());
+        body.put("correct_count", result.correctCount());
+        body.put("incorrect_count", result.incorrectCount());
+        body.put("skipped_count", result.skippedCount());
+
+        // Summarise every question by difficulty so the model does not mistake
+        // a couple of missed hard questions for a weak hard level.
+        Map<String, Map<String, Object>> byDifficulty = new HashMap<>();
+        List<Map<String, Object>> missed = new ArrayList<>();
+        if (result.questions() != null) {
+            for (TestDto.QuestionResult q : result.questions()) {
+                String difficulty = q.difficulty() == null ? "UNKNOWN" : q.difficulty().name();
+                Map<String, Object> bucket = byDifficulty.computeIfAbsent(difficulty, key -> {
+                    Map<String, Object> row = new HashMap<>();
+                    row.put("difficulty", key);
+                    row.put("total", 0);
+                    row.put("correct", 0);
+                    return row;
+                });
+                bucket.put("total", (Integer) bucket.get("total") + 1);
+                if (q.isCorrect()) {
+                    bucket.put("correct", (Integer) bucket.get("correct") + 1);
+                    continue;
+                }
+                // Give the model only the questions that lost marks. The cap
+                // keeps a fifty-question test from flooding the prompt.
+                if (missed.size() >= 8) {
+                    continue;
+                }
+                Map<String, Object> item = new HashMap<>();
+                item.put("question_text", q.questionText());
+                item.put("difficulty", difficulty);
+                item.put("skipped", q.notAttempted());
+                item.put("correct_answer", q.correctText() != null ? q.correctText() : q.correctAnswer());
+                item.put("explanation", q.explanation());
+                missed.add(item);
+            }
+        }
+        List<Map<String, Object>> breakdown = new ArrayList<>(byDifficulty.values());
+        breakdown.sort((a, b) -> ((String) a.get("difficulty")).compareTo((String) b.get("difficulty")));
+        body.put("difficulty_breakdown", breakdown);
+        body.put("questions", missed);
+
+        Map<String, Object> response = aiServiceClient.weaknessSummary(body);
+        return response == null
+                ? Map.of("available", false, "message", "AI service is currently unavailable.")
+                : response;
+    }
+
+    @Override
     public List<TestDto.TestListItem> getTestHistory(Long studentId) {
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found: " + studentId));
@@ -274,8 +353,11 @@ public class TestServiceImpl implements TestService {
                             tq.getSelectedAnswer(),
                             q.getCorrectAnswer(),
                             Boolean.TRUE.equals(tq.getCorrect()),
-                            tq.getSelectedAnswer() == null,
-                            q.getExplanation());
+                            isNotAttempted(tq),
+                            q.getExplanation(),
+                            q.getQuestionType(),
+                            q.getCorrectText(),
+                            tq.getAnswerText());
                 })
                 .collect(Collectors.toList());
     }
@@ -296,7 +378,7 @@ public class TestServiceImpl implements TestService {
                 List<TestQuestion> tqs = testQuestionRepository.findByTestOrderByOrderNoAsc(t);
                 int correct = 0, incorrect = 0, skipped = 0;
                 for (TestQuestion tq : tqs) {
-                    if (tq.getSelectedAnswer() != null) {
+                    if (!isNotAttempted(tq)) {
                         if (Boolean.TRUE.equals(tq.getCorrect())) {
                             correct++;
                         } else {
@@ -400,8 +482,12 @@ public class TestServiceImpl implements TestService {
         QuestionAttempt attempt = new QuestionAttempt();
         attempt.setStudent(student);
         attempt.setQuestion(q);
-        attempt.setSelectedAnswer(answer.selectedAnswer());
-        attempt.setCorrect(answer.selectedAnswer() == q.getCorrectAnswer());
+        boolean isMcq = isMcq(q);
+        attempt.setSelectedAnswer(isMcq ? answer.selectedAnswer() : null);
+        attempt.setAnswerText(isMcq ? null : truncate(answer.answerText()));
+        attempt.setCorrect(isMcq
+                ? answer.selectedAnswer() == q.getCorrectAnswer()
+                : gradeText(q, answer.answerText()));
         attempt.setTimeTakenSec(answer.timeTakenSec());
         attemptRepository.save(attempt);
     }
@@ -434,7 +520,8 @@ public class TestServiceImpl implements TestService {
                         tq.getQuestion().getQuestionText(), tq.getQuestion().getOptionA(),
                         tq.getQuestion().getOptionB(), tq.getQuestion().getOptionC(),
                         tq.getQuestion().getOptionD(), tq.getQuestion().getDifficulty(),
-                        tq.getQuestion().getMarks(), tq.getTimeTakenSec()))
+                        tq.getQuestion().getMarks(), tq.getTimeTakenSec(),
+                        tq.getQuestion().getQuestionType()))
                 .collect(Collectors.toList());
         LocalDateTime deadline = test.getStartedAt() == null ? LocalDateTime.now()
                 : test.getStartedAt().plusMinutes(test.getDurationMinutes());
@@ -447,14 +534,15 @@ public class TestServiceImpl implements TestService {
         List<TestDto.QuestionResult> results = tqs.stream()
                 .map(tq -> {
                     Question q = tq.getQuestion();
-                    boolean notAttempted = tq.getSelectedAnswer() == null;
+                    boolean notAttempted = isNotAttempted(tq);
                     return new TestDto.QuestionResult(
                             tq.getTestQuestionId(), q.getQuestionId(), q.getQuestionText(),
                             q.getOptionA(), q.getOptionB(), q.getOptionC(), q.getOptionD(),
                             tq.getSelectedAnswer(), q.getCorrectAnswer(),
                             Boolean.TRUE.equals(tq.getCorrect()), notAttempted,
                             tq.getMarksObtained() == null ? BigDecimal.ZERO : tq.getMarksObtained(),
-                            q.getExplanation(), q.getDifficulty());
+                            q.getExplanation(), q.getDifficulty(),
+                            q.getQuestionType(), q.getCorrectText(), tq.getAnswerText());
                 })
                 .collect(Collectors.toList());
 
@@ -475,6 +563,75 @@ public class TestServiceImpl implements TestService {
                 test.getScore() == null ? BigDecimal.ZERO : test.getScore(),
                 test.getPercentage() == null ? BigDecimal.ZERO : test.getPercentage(),
                 grade, accuracy, test.getSubmittedAt(), results, summary);
+    }
+
+    private static boolean isMcq(Question q) {
+        String type = q.getQuestionType();
+        return type == null || type.isBlank() || "MCQ".equalsIgnoreCase(type);
+    }
+
+    private static boolean isNotAttempted(TestQuestion tq) {
+        if (isMcq(tq.getQuestion())) {
+            return tq.getSelectedAnswer() == null;
+        }
+        return isBlank(tq.getAnswerText());
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    private static String truncate(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.length() <= 500 ? trimmed : trimmed.substring(0, 500);
+    }
+
+    /** Lowercase, strip punctuation and collapse whitespace for a forgiving compare. */
+    private static String normaliseAnswer(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9 ]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
+    /**
+     * Grades a written answer. A fill-in-the-blank is correct when it matches the
+     * expected answer or contains it; a short answer is correct when it covers
+     * enough of the key words of the model answer, so the wording does not have to
+     * be identical to be rewarded.
+     */
+    private static boolean gradeText(Question q, String answerText) {
+        String given = normaliseAnswer(answerText);
+        String expected = normaliseAnswer(q.getCorrectText());
+        if (given.isEmpty() || expected.isEmpty()) {
+            return false;
+        }
+        if (given.equals(expected)) {
+            return true;
+        }
+        String type = q.getQuestionType() == null ? "" : q.getQuestionType().toUpperCase(Locale.ROOT);
+        if (!"SHORT_ANSWER".equals(type)) {
+            return given.contains(expected) || expected.contains(given);
+        }
+        Set<String> givenWords = new HashSet<>(List.of(given.split(" ")));
+        String[] expectedWords = expected.split(" ");
+        int keys = 0;
+        int hits = 0;
+        for (String word : expectedWords) {
+            if (word.length() > 3) {
+                keys++;
+                if (givenWords.contains(word)) {
+                    hits++;
+                }
+            }
+        }
+        return keys > 0 && hits * 100 >= keys * 60;
     }
 
     private String gradeFor(BigDecimal pct) {

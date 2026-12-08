@@ -27,8 +27,13 @@ public interface AiServiceClient {
 
     /**
      * Chatbot request routed to Gemini or OpenAI.
+     *
+     * @param context compact student data (weak subjects, latest prediction)
+     *                used to keep the answer relevant to the student
      */
-    Map<String, Object> chat(String message, String provider, java.util.List<Map<String, String>> history);
+    Map<String, Object> chat(String message, String provider,
+                             java.util.List<Map<String, String>> history,
+                             Map<String, Object> context);
 
     /**
      * Generates fresh MCQs for a topic the student just studied. The
@@ -76,4 +81,15 @@ public interface AiServiceClient {
      */
     Map<String, Object> generateLesson(String topic, String subject, String difficulty,
                                        String description);
+
+    /**
+     * Writes a short, encouraging weakness summary for a completed quiz.
+     *
+     * @param quizResult compact result data (score, difficulty breakdown and
+     *                   only the questions the student got wrong or skipped),
+     *                   sent to the Python AI service for LLM analysis
+     * @return a map carrying {@code summary}, {@code provider} and
+     *         {@code available}. Never null.
+     */
+    Map<String, Object> weaknessSummary(Map<String, Object> quizResult);
 }

@@ -12,6 +12,8 @@ import java.util.Optional;
 
 public interface WeakSubjectRepository extends JpaRepository<WeakSubject, Long> {
     List<WeakSubject> findByStudentOrderByWeaknessScoreAsc(Student student);
+
+    List<WeakSubject> findByStudentOrderByWeaknessScoreDesc(Student student);
     Optional<WeakSubject> findByStudentAndSubject_SubjectId(Student student, Long subjectId);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)

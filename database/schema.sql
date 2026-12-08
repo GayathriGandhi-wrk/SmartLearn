@@ -17,7 +17,7 @@ DROP TABLE IF EXISTS chat_history;
 DROP TABLE IF EXISTS rewards;
 DROP TABLE IF EXISTS badges;
 DROP TABLE IF EXISTS notifications;
-DROP TABLE IF EXISTS practice_questions;
+DROP TABLE IF EXISTS question_serves;
 DROP TABLE IF EXISTS study_plan_sessions;
 DROP TABLE IF EXISTS study_plans;
 DROP TABLE IF EXISTS knowledge_gap;
@@ -26,6 +26,7 @@ DROP TABLE IF EXISTS predictions;
 DROP TABLE IF EXISTS test_results;
 DROP TABLE IF EXISTS question_attempts;
 DROP TABLE IF EXISTS questions;
+DROP TABLE IF EXISTS topic_completions;
 DROP TABLE IF EXISTS topics;
 DROP TABLE IF EXISTS test_questions;
 DROP TABLE IF EXISTS tests;
@@ -176,6 +177,7 @@ CREATE TABLE questions (
   option_c        VARCHAR(500) NOT NULL,
   option_d        VARCHAR(500) NOT NULL,
   correct_answer  ENUM('A','B','C','D') NOT NULL,
+  correct_text    VARCHAR(500) NULL,
   explanation     TEXT         NULL,
   difficulty      ENUM('BEGINNER','INTERMEDIATE','ADVANCED') NOT NULL DEFAULT 'BEGINNER',
   marks           DECIMAL(4,2) NOT NULL DEFAULT 1.00,
@@ -235,6 +237,7 @@ CREATE TABLE test_questions (
   question_id      BIGINT       NOT NULL,
   order_no         INT          NOT NULL,
   selected_answer  ENUM('A','B','C','D') NULL,
+  answer_text      VARCHAR(500) NULL,
   is_correct       TINYINT(1)   NULL,
   marks_obtained   DECIMAL(4,2) NULL,
   time_taken_sec   INT          NULL,
@@ -258,6 +261,7 @@ CREATE TABLE question_attempts (
   student_id       BIGINT       NOT NULL,
   question_id      BIGINT       NOT NULL,
   selected_answer  ENUM('A','B','C','D') NULL,
+  answer_text      VARCHAR(500) NULL,
   is_correct       TINYINT(1)   NULL,
   time_taken_sec   INT          NULL,
   confidence_score DECIMAL(5,2) NULL,
@@ -419,25 +423,22 @@ CREATE TABLE study_plan_sessions (
 ) ENGINE=InnoDB;
 
 -- ============================================================================
--- 13. PRACTICE QUESTIONS
+-- 13. QUESTION SERVES
+-- Records every question handed to a student by the topic-learning flow, so the
+-- same question is never offered to them twice.
 -- ============================================================================
-CREATE TABLE practice_questions (
-  practice_id      BIGINT       NOT NULL AUTO_INCREMENT,
+CREATE TABLE question_serves (
+  serve_id         BIGINT       NOT NULL AUTO_INCREMENT,
   student_id       BIGINT       NOT NULL,
   question_id      BIGINT       NOT NULL,
-  is_bookmarked    TINYINT(1)   NOT NULL DEFAULT 0,
-  is_solved        TINYINT(1)   NOT NULL DEFAULT 0,
-  last_practiced_at DATETIME    NULL,
-  attempt_count    INT          NOT NULL DEFAULT 0,
-  created_at       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (practice_id),
-  UNIQUE KEY uq_practice_student_question (student_id, question_id),
-  KEY idx_practice_student (student_id),
-  KEY idx_practice_question (question_id),
-  KEY idx_practice_bookmarked (is_bookmarked),
-  CONSTRAINT fk_practice_student FOREIGN KEY (student_id) REFERENCES students (student_id)
+  served_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (serve_id),
+  UNIQUE KEY uq_serve_student_question (student_id, question_id),
+  KEY idx_serve_student (student_id),
+  KEY idx_serve_question (question_id),
+  CONSTRAINT fk_serve_student FOREIGN KEY (student_id) REFERENCES students (student_id)
     ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT fk_practice_question FOREIGN KEY (question_id) REFERENCES questions (question_id)
+  CONSTRAINT fk_serve_question FOREIGN KEY (question_id) REFERENCES questions (question_id)
     ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
@@ -605,6 +606,25 @@ CREATE TABLE resource_views (
   CONSTRAINT fk_resource_view_student FOREIGN KEY (student_id) REFERENCES students (student_id)
     ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT fk_resource_view_topic FOREIGN KEY (topic_id) REFERENCES topics (topic_id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+-- ============================================================================
+-- 22. TOPIC COMPLETIONS
+-- One row per student and topic, written when the student clicks "Completed"
+-- below a topic video. My Subjects reads it back to draw the green badge.
+-- ============================================================================
+CREATE TABLE topic_completions (
+  completion_id  BIGINT    NOT NULL AUTO_INCREMENT,
+  student_id     BIGINT    NOT NULL,
+  topic_id       BIGINT    NOT NULL,
+  completed_at   DATETIME  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (completion_id),
+  UNIQUE KEY uq_topic_completion (student_id, topic_id),
+  KEY idx_topic_completion_topic (topic_id),
+  CONSTRAINT fk_topic_completion_student FOREIGN KEY (student_id) REFERENCES students (student_id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_topic_completion_topic FOREIGN KEY (topic_id) REFERENCES topics (topic_id)
     ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 

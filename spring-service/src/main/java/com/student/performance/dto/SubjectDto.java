@@ -25,6 +25,11 @@ public class SubjectDto {
         }
     }
 
+    /**
+     * @param completed   true once the student marked this topic completed from
+     *                    its video panel, so My Subjects can draw the green badge.
+     * @param completedAt when it was marked, or null when it has not been.
+     */
     public record TopicResponse(
             Long topicId,
             Long subjectId,
@@ -32,12 +37,18 @@ public class SubjectDto {
             String topicName,
             String difficultyLevel,
             String description,
-            int estimatedHours
+            int estimatedHours,
+            boolean completed,
+            String completedAt
     ) {
         public static TopicResponse from(Topic t) {
+            return from(t, false, null);
+        }
+
+        public static TopicResponse from(Topic t, boolean completed, String completedAt) {
             return new TopicResponse(t.getTopicId(), t.getSubject().getSubjectId(),
                     t.getSubject().getSubjectName(), t.getTopicName(), t.getDifficultyLevel(),
-                    t.getDescription(), t.getEstimatedHours());
+                    t.getDescription(), t.getEstimatedHours(), completed, completedAt);
         }
     }
 

@@ -52,7 +52,9 @@ public class AiServiceClientImpl implements AiServiceClient {
     }
 
     @Override
-    public Map<String, Object> chat(String message, String provider, List<Map<String, String>> history) {
+    public Map<String, Object> chat(String message, String provider,
+                                    List<Map<String, String>> history,
+                                    Map<String, Object> context) {
         Map<String, Object> body = new HashMap<>();
         body.put("message", message);
         if (provider != null && !provider.isBlank()) {
@@ -60,6 +62,9 @@ public class AiServiceClientImpl implements AiServiceClient {
         }
         if (history != null && !history.isEmpty()) {
             body.put("history", history);
+        }
+        if (context != null && !context.isEmpty()) {
+            body.put("context", context);
         }
         return post("/api/chat", body);
     }
@@ -77,6 +82,10 @@ public class AiServiceClientImpl implements AiServiceClient {
         body.put("avoid", avoid == null ? List.of() : avoid);
         body.put("concept", concept == null ? "" : concept);
         body.put("source_content", sourceContent == null ? "" : sourceContent);
+        // The Adaptive Test screen always shows four options, so the learned
+        // check is built from MCQs only. Asking for written shapes here produced
+        // questions the test screen could not render.
+        body.put("types", List.of("MCQ"));
         return post("/api/generate-questions", body);
     }
 
@@ -102,6 +111,15 @@ public class AiServiceClientImpl implements AiServiceClient {
         // Writing a lesson is a larger completion than a chat reply, so it gets
         // more room than the default thirty seconds.
         return post("/api/lesson", body, Duration.ofSeconds(45));
+    }
+
+    @Override
+    public Map<String, Object> weaknessSummary(Map<String, Object> quizResult) {
+        // An LLM completion is slower than a rule lookup, so allow a little
+        // more time than the default thirty seconds.
+        return post("/api/weakness-summary",
+                quizResult == null ? Collections.emptyMap() : quizResult,
+                Duration.ofSeconds(45));
     }
 
     private Map<String, Object> post(String path, Map<String, Object> body) {

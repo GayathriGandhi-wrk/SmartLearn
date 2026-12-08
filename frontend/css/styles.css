@@ -150,6 +150,8 @@ a:hover { color: var(--primary-dark); }
 .badge-soft-green { background: rgba(139, 92, 246, 0.12); color: var(--secondary); }
 .badge-soft-red { background: rgba(231, 76, 60, 0.12); color: var(--danger); }
 .badge-soft-orange { background: rgba(253, 203, 110, 0.2); color: #d35400; }
+.badge-completed { background: rgba(46, 204, 113, 0.15); color: #1e9e5a; }
+[data-theme="dark"] .badge-completed { background: rgba(46, 204, 113, 0.22); color: #7ef0ae; }
 
 .progress { background: var(--border); border-radius: 8px; height: 8px; }
 .progress-bar { background: var(--gradient); border-radius: 8px; }
@@ -316,4 +318,52 @@ a:hover { color: var(--primary-dark); }
 .lesson-option.is-wrong {
   background: rgba(231, 76, 60, 0.12); border-color: var(--danger);
   color: var(--danger);
+}
+
+/* ---- Lesson visual guide (diagrams + topic images) ---- */
+/* Panels are scrolled into view with block:"start"; leave room for the
+   sticky navbar so the heading is never hidden underneath it. */
+.topic-resources-panel,
+.lesson-panel {
+  scroll-margin-top: calc(var(--navbar-h) + 1rem);
+}
+
+.lesson-visuals {
+  background: rgba(139, 92, 246, 0.05);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.85rem;
+}
+.lesson-figure {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.lesson-figure-img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.lesson-diagram { background: #f7f5ff; }
+.lesson-photo { aspect-ratio: 4 / 3; object-fit: contain; background: #f7f5ff; }
+.lesson-figure-caption {
+  padding: 0.55rem 0.7rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+}
+.lesson-figure-caption span {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.lesson-complete {
+  background: rgba(46, 204, 113, 0.07);
+  border-radius: 12px;
+  padding: 0.9rem 0.75rem 0.65rem;
 }

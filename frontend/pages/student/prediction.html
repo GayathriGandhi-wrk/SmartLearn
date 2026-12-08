@@ -44,11 +44,12 @@
       const box = document.getElementById("prediction-result");
       box.innerHTML = `<div class="card p-5 text-center"><div class="spinner"></div><p class="text-muted mt-2 mb-0">Running machine learning prediction...</p></div>`;
       try {
-        const [res, facRes, topicRes, histRes] = await Promise.all([
+        const [res, facRes, topicRes, histRes, pendingRes] = await Promise.all([
           API.get("/ai/predict"),
           API.get("/ai/performance-factors"),
           API.get("/ai/topic-prediction"),
           API.get("/tests/history"),
+          API.get("/topic-resources/pending").catch(() => ({ data: [] })),
         ]);
         const p = res.data;
         const factors = (facRes.data && facRes.data.factors) || facRes.data || [];
@@ -57,6 +58,8 @@
         const strongTopics = topicData.strongTopics || [];
         const averageTopics = topicData.averageTopics || [];
         const weakTopics = topicData.weakTopics || [];
+        const gaps = Array.isArray(p.knowledgeGaps) ? p.knowledgeGaps : [];
+        const learnt = Array.isArray(pendingRes.data) ? pendingRes.data : [];
 
         const history = (histRes.data && histRes.data.tests) || histRes.data || [];
         const completed = (Array.isArray(history) ? history : [])
@@ -106,6 +109,105 @@
           </div>`).join("");
         const topicChips = (list) => list.map((t) => `
           <span class="badge badge-soft m-1" style="font-size:0.85rem;">${UI.safeHtml(t.topicName)} ${Number(t.score).toFixed(0)}%</span>`).join("");
+
+        // Topics the student has actually worked through (videos, sites, lessons)
+        // that have not been tested yet, straight from the studied-resource log.
+        const learntBlock = learnt.length ? `
+          <div class="border rounded p-2">
+            ${learnt.map((t) => `
+              <div class="d-flex justify-content-between align-items-center small py-1 flex-wrap gap-1"
+                   style="border-bottom:1px dashed rgba(127,127,127,0.2);">
+                <div class="min-w-0">
+                  <div class="fw-semibold text-truncate">${UI.safeHtml(t.topicName || "Topic")}</div>
+                  <div class="text-muted" style="font-size:.72rem">
+                    ${t.subjectName ? UI.safeHtml(t.subjectName) + " &middot; " : ""}
+                    ${t.resourceCount || 0} resource${(t.resourceCount || 0) === 1 ? "" : "s"} studied
+                  </div>
+                </div>
+                <span class="badge badge-soft-orange">Not tested yet</span>
+              </div>`).join("")}
+          </div>` : `<p class="text-muted mb-0">No learnt topics are waiting for a test. Open a video or website in My Subjects to start learning.</p>`;
+
+        // Per-topic scores from the questions the student answered in tests.
+        const scoreTable = topics.length ? `
+          <div class="table-responsive">
+            <table class="table table-borderless align-middle mb-0">
+              <thead><tr>
+                <th class="text-muted small fw-normal">Topic</th>
+                <th class="text-muted small fw-normal">Subject</th>
+                <th class="text-end text-muted small fw-normal">Score</th>
+                <th class="text-end text-muted small fw-normal">Correct</th>
+                <th class="text-end text-muted small fw-normal">Area</th>
+              </tr></thead>
+              <tbody>
+                ${topics.map((t) => {
+                  const cat = t.category || "";
+                  const badge = cat === "STRONG" ? "badge-soft-green"
+                    : cat === "AVERAGE" ? "badge-soft-orange"
+                    : cat === "WEAK" ? "badge-soft-red" : "badge-soft";
+                  return `<tr>
+                    <td class="small">${UI.safeHtml(t.topicName)}</td>
+                    <td class="small text-muted">${UI.safeHtml(t.subjectName || "")}</td>
+                    <td class="text-end fw-bold">${Number(t.score).toFixed(0)}%</td>
+                    <td class="text-end small">${t.correctQuestions}/${t.attemptedQuestions}</td>
+                    <td class="text-end"><span class="badge ${badge}">${UI.safeHtml(cat)}</span></td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>` : `<p class="text-muted mb-0">No test scores yet. Take a test and your per-topic scores will appear here.</p>`;
+
+        // The weak areas: weak test scores plus any stored knowledge gaps, so a
+        // topic can be flagged weak even when it was only tested a little.
+        const weakList = [
+          ...weakTopics.map((t) => ({ name: t.topicName, subject: t.subjectName, score: Number(t.score), kind: "Test score" })),
+          ...gaps
+            .filter((g) => !weakTopics.some((t) => t.topicId === g.topicId))
+            .map((g) => ({ name: g.topicName, subject: g.subjectName, score: Number(g.masteryLevel), kind: "Mastery" })),
+        ].sort((a, b) => a.score - b.score);
+        const weakBlock = weakList.length ? weakList.map((w) => `
+          <div class="d-flex justify-content-between align-items-center small py-1 flex-wrap gap-1"
+               style="border-bottom:1px dashed rgba(127,127,127,0.2);">
+            <div class="min-w-0">
+              <div class="fw-semibold text-truncate"><i class="bi bi-exclamation-triangle me-1 text-danger"></i>${UI.safeHtml(w.name)}</div>
+              <div class="text-muted" style="font-size:.72rem">${w.subject ? UI.safeHtml(w.subject) + " &middot; " : ""}${w.kind}</div>
+            </div>
+            <span class="badge badge-soft-red">${w.score.toFixed(0)}%</span>
+          </div>`).join("") : `<p class="text-muted mb-0">No weak areas detected. Keep it up!</p>`;
+
+        // Revision plan: the weakest topics first, with how long to revise each.
+        const revisionSource = gaps.length
+          ? gaps.map((g) => ({
+              name: g.topicName, subject: g.subjectName,
+              mastery: Number(g.masteryLevel), gapLevel: g.gapLevel, hours: g.recommendedHours,
+            }))
+          : weakTopics.map((t) => ({
+              name: t.topicName, subject: t.subjectName,
+              mastery: Number(t.score), gapLevel: Number(t.score) < 40 ? "CRITICAL" : "HIGH",
+              hours: Math.max(1, Math.ceil((100 - Number(t.score)) / 20)),
+            }));
+        revisionSource.sort((a, b) => a.mastery - b.mastery);
+        const revisionBlock = revisionSource.length ? `
+          <ol class="mb-0 ps-3">
+            ${revisionSource.map((r) => {
+              const badge = r.gapLevel === "CRITICAL" || r.gapLevel === "HIGH" ? "badge-soft-red"
+                : r.gapLevel === "MEDIUM" ? "badge-soft-orange" : "badge-soft-green";
+              return `<li class="mb-2">
+                <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                  <div class="min-w-0">
+                    <div class="fw-semibold small text-truncate">${UI.safeHtml(r.name)}</div>
+                    <div class="text-muted" style="font-size:.72rem">
+                      ${r.subject ? UI.safeHtml(r.subject) + " &middot; " : ""}Mastery ${r.mastery.toFixed(0)}%
+                    </div>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="badge ${badge}">${UI.safeHtml(r.gapLevel || "")}</span>
+                    <span class="badge badge-soft"><i class="bi bi-clock me-1"></i>~${r.hours} hr${r.hours === 1 ? "" : "s"}</span>
+                  </div>
+                </div>
+              </li>`;
+            }).join("")}
+          </ol>` : `<p class="text-muted mb-0">Nothing to revise yet. Take a test to find your weak topics.</p>`;
 
         box.innerHTML = `
           <div class="card p-4">
@@ -195,6 +297,30 @@
                 <div>${weakTopics.length ? topicChips(weakTopics) : `<span class="text-muted small">None</span>`}</div>
               </div>
             </div>
+          </div>
+
+          <div class="card p-4 mt-3">
+            <h6 class="fw-bold mb-1"><i class="bi bi-journal-check me-2"></i>Topics You Have Learnt</h6>
+            <p class="text-muted small mb-3">Topics you studied from videos, websites or lessons that are waiting to be tested.</p>
+            ${learntBlock}
+          </div>
+
+          <div class="card p-4 mt-3">
+            <h6 class="fw-bold mb-1"><i class="bi bi-list-check me-2"></i>Your Scores From Tests</h6>
+            <p class="text-muted small mb-3">How you scored on each topic across the tests you have attended.</p>
+            ${scoreTable}
+          </div>
+
+          <div class="card p-4 mt-3">
+            <h6 class="fw-bold mb-1"><i class="bi bi-exclamation-diamond me-2"></i>Weak Areas</h6>
+            <p class="text-muted small mb-3">Topics and areas where you are actually weak.</p>
+            ${weakBlock}
+          </div>
+
+          <div class="card p-4 mt-3">
+            <h6 class="fw-bold mb-1"><i class="bi bi-book-half me-2"></i>Revision Needed</h6>
+            <p class="text-muted small mb-3">Revise these topics first - weakest areas come first.</p>
+            ${revisionBlock}
           </div>`;
       } catch (e) {
         box.innerHTML = `<div class="card p-5 text-center">

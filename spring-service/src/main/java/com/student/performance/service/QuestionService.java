@@ -3,8 +3,6 @@ package com.student.performance.service;
 import com.student.performance.dto.QuestionDto;
 import com.student.performance.entity.Question;
 
-import java.util.List;
-
 public interface QuestionService {
 
     QuestionDto.QuestionBankResponse getQuestionBank(Long subjectId, Long topicId,
@@ -23,12 +21,6 @@ public interface QuestionService {
     long countIntermediate();
 
     long countAdvanced();
-
-    List<QuestionDto.QuestionResponse> generateDailyPractice(int count);
-
-    QuestionDto.PracticeResponse toggleBookmark(Long questionId);
-
-    List<QuestionDto.PracticeResponse> getBookmarked();
 
     void recordAttempt(Long questionId, Question.Answer selectedAnswer, Integer timeTakenSec);
 }
