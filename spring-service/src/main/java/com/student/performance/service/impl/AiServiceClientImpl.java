@@ -90,6 +90,22 @@ public class AiServiceClientImpl implements AiServiceClient {
     }
 
     @Override
+    public Map<String, Object> generateVideoQuestions(String topic, String subject, String difficulty,
+                                                      int count, List<String> avoid,
+                                                      List<Map<String, Object>> videos) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("topic", topic == null ? "" : topic);
+        body.put("subject", subject == null ? "" : subject);
+        body.put("difficulty", difficulty == null || difficulty.isBlank() ? "BEGINNER" : difficulty);
+        body.put("count", count);
+        body.put("avoid", avoid == null ? List.of() : avoid);
+        body.put("videos", videos == null ? List.of() : videos);
+        // Captions are fetched for each source before the model is called for
+        // every clip, so this needs more room than an ordinary generation.
+        return post("/api/generate-video-questions", body, Duration.ofSeconds(60));
+    }
+
+    @Override
     public Map<String, Object> extractContent(String url, String kind, Integer maxSeconds) {
         Map<String, Object> body = new HashMap<>();
         body.put("url", url == null ? "" : url);

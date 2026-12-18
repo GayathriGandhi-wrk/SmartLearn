@@ -53,7 +53,7 @@ def _infer_knowledge_gaps(features: dict) -> list:
 
 def register_routes(app, model_manager, preprocessor, explainer,
                     planner, chatbot, question_generator, lesson_generator,
-                    content_extractor, weakness_summarizer):
+                    content_extractor, weakness_summarizer, video_quiz):
     """Register all API routes on the Flask app."""
     api = Blueprint("api", __name__, url_prefix="/api")
 
@@ -213,6 +213,27 @@ def register_routes(app, model_manager, preprocessor, explainer,
         )
         # available=False is a real outcome here (no captions, blocked site),
         # not an error, so it is reported as a 200 with an explanation.
+        return jsonify(result)
+
+    # ---------------------------------------------------------------- #
+    @api.post("/generate-video-questions")
+    def generate_video_questions():
+        """
+        One multiple-choice question per distinct 30s/60s clip of a watched
+        video. The clip itself is the source of the question, so the test can
+        play it and the student answers from what they hear.
+        """
+        payload = request.get_json(silent=True) or {}
+        result = video_quiz.generate(
+            videos=payload.get("videos") or [],
+            topic=payload.get("topic", ""),
+            subject=payload.get("subject", ""),
+            difficulty=payload.get("difficulty", "BEGINNER"),
+            count=payload.get("count", 5),
+            avoid=payload.get("avoid") or [],
+            provider=payload.get("provider"),
+        )
+        result["available"] = bool(result.get("questions"))
         return jsonify(result)
 
     # ---------------------------------------------------------------- #

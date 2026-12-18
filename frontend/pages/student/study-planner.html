@@ -7,10 +7,21 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
   <link rel="stylesheet" href="/css/styles.css" />
+  <style>
+    /* Tick boxes in Today's Schedule - plain checkboxes, no Bootstrap
+       form-check offsets, so each row stays aligned. */
+    .session-check {
+      width: 1.15rem;
+      height: 1.15rem;
+      accent-color: #2ecc71;
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+    .session-row:last-child { border-bottom: none; }
+  </style>
 </head>
 <body>
   <div id="app"></div>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="/js/theme.js"></script>
   <script src="/js/api-client.js"></script>
   <script src="/js/layout.js"></script>
@@ -21,386 +32,305 @@
     UI.renderShell(UI.roleItems(), "/pages/student/study-planner.html", "Study Planner");
     const content = document.getElementById("page-content");
 
-    content.innerHTML = `
-      <div class="row g-4">
-        <div class="col-lg-4">
-          <div class="card p-4">
-            <h6 class="fw-bold mb-1"><i class="bi bi-calendar-plus me-2"></i>Generate Study Plan</h6>
-            <p class="text-muted small mb-4">Pick subjects, topics and the hours you can study — the AI schedules the rest.</p>
-            <form id="plan-form">
-              <div class="mb-3">
-                <label class="form-label fw-semibold"><span class="badge badge-soft me-1">1</span>Plan type</label>
-                <select class="form-select" name="planType">
-                  <option value="WEEKLY" selected>Weekly</option>
-                  <option value="DAILY">Day</option>
-                  <option value="MONTHLY">Monthly</option>
-                </select>
-              </div>
-              <div class="mb-3">
-                <label class="form-label fw-semibold"><span class="badge badge-soft me-1">2</span>Subjects &amp; topics</label>
-                <div id="subject-list" class="border rounded p-2" style="max-height:220px;overflow:auto;">
-                  <div class="spinner"></div>
-                </div>
-              </div>
-              <div class="mb-3">
-                <label class="form-label fw-semibold"><span class="badge badge-soft me-1">3</span>Study time (optional)</label>
-                <div class="small text-muted mb-2">Enable slots below, or just set a total.</div>
-                <div class="mb-2">
-                  <label class="form-label small mb-1">Total hours per day</label>
-                  <input type="number" class="form-control form-control-sm" name="totalHoursPerDay" min="1" max="24" placeholder="e.g. 3" />
-                </div>
-                <div id="slot-fields">
-                  <div class="slot-row border rounded p-2 mb-2">
-                    <div class="form-check">
-                      <input class="form-check-input slot-enable" type="checkbox" id="slot-morning" data-slot="morning" checked />
-                      <label class="form-check-label small" for="slot-morning">Morning</label>
-                    </div>
-                    <div class="d-flex gap-2 mt-1">
-                      <input type="time" class="form-control form-control-sm slot-start" data-slot="morning" value="06:00" />
-                      <span class="align-self-center text-muted">to</span>
-                      <input type="time" class="form-control form-control-sm slot-end" data-slot="morning" value="09:00" />
-                    </div>
-                  </div>
-                  <div class="slot-row border rounded p-2 mb-2">
-                    <div class="form-check">
-                      <input class="form-check-input slot-enable" type="checkbox" id="slot-afternoon" data-slot="afternoon" />
-                      <label class="form-check-label small" for="slot-afternoon">Afternoon</label>
-                    </div>
-                    <div class="d-flex gap-2 mt-1">
-                      <input type="time" class="form-control form-control-sm slot-start" data-slot="afternoon" value="14:00" />
-                      <span class="align-self-center text-muted">to</span>
-                      <input type="time" class="form-control form-control-sm slot-end" data-slot="afternoon" value="17:00" />
-                    </div>
-                  </div>
-                  <div class="slot-row border rounded p-2 mb-2">
-                    <div class="form-check">
-                      <input class="form-check-input slot-enable" type="checkbox" id="slot-evening" data-slot="evening" checked />
-                      <label class="form-check-label small" for="slot-evening">Evening</label>
-                    </div>
-                    <div class="d-flex gap-2 mt-1">
-                      <input type="time" class="form-control form-control-sm slot-start" data-slot="evening" value="18:00" />
-                      <span class="align-self-center text-muted">to</span>
-                      <input type="time" class="form-control form-control-sm slot-end" data-slot="evening" value="21:00" />
-                    </div>
-                  </div>
-                  <div class="slot-row border rounded p-2">
-                    <div class="form-check">
-                      <input class="form-check-input slot-enable" type="checkbox" id="slot-night" data-slot="night" />
-                      <label class="form-check-label small" for="slot-night">Night</label>
-                    </div>
-                    <div class="d-flex gap-2 mt-1">
-                      <input type="time" class="form-control form-control-sm slot-start" data-slot="night" value="21:00" />
-                      <span class="align-self-center text-muted">to</span>
-                      <input type="time" class="form-control form-control-sm slot-end" data-slot="night" value="23:00" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <button type="submit" class="btn btn-primary w-100 py-2" id="generate-btn">
-                <i class="bi bi-magic me-2"></i>Generate Plan
-              </button>
-            </form>
-          </div>
-        </div>
-        <div class="col-lg-8">
-          <div id="plan-result">
-            <div class="card p-5 text-center">
-              <div class="icon" style="font-size:3rem;color:var(--text-muted);"><i class="bi bi-calendar3"></i></div>
-              <p class="text-muted mt-3 mb-0">Fill in the steps and generate your study plan to see it here.</p>
-            </div>
-          </div>
-        </div>
-      </div>`;
+    // ------------------------------------------------------------------ //
+    // This module shows four things and nothing else:
+    //   1. Study Planner            - header + "AI Powered"
+    //   2. Today's Study Goal          - hours done against the daily goal
+    //   3. Today's Schedule            - tickable sessions for the day
+    //   4. AI Study Recommendation     - one clear line at a time
+    // Everything is read from the student's study plan plus the AI weak
+    // subject / knowledge gap APIs, so it follows real progress.
+    // ------------------------------------------------------------------ //
 
-    const subjectList = document.getElementById("subject-list");
-    let subjectsData = [];
+    const pad = (n) => String(n).padStart(2, "0");
+    const todayISO = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    };
 
-    async function loadSubjects() {
-      try {
-        const res = await API.get("/subjects");
-        subjectsData = res.data && (Array.isArray(res.data) ? res.data : res.data.subjects || []);
-        if (!subjectsData.length) {
-          subjectList.innerHTML = `<div class="empty-state py-2"><p class="mb-0">No subjects available.</p></div>`;
-          return;
-        }
-        subjectList.innerHTML = subjectsData.map((s) => `
-          <div class="subject-item mb-1">
-            <div class="form-check">
-              <input class="form-check-input subject-check" type="checkbox" id="subj-${s.subjectId}" value="${s.subjectId}" />
-              <label class="form-check-label small fw-semibold" for="subj-${s.subjectId}">${UI.safeHtml(s.subjectName)}</label>
-            </div>
-            <div class="topic-box ps-4 d-none"></div>
-          </div>`).join("");
-        subjectList.querySelectorAll(".subject-check").forEach((cb) =>
-          cb.addEventListener("change", () => onSubjectToggle(cb))
-        );
-      } catch (e) {
-        subjectList.innerHTML = `<div class="empty-state py-2"><p class="mb-0">${UI.safeHtml(e.message)}</p></div>`;
-      }
+    function fmtTime(t) {
+      if (!t) return "";
+      const m = String(t).match(/^(\d{1,2}):(\d{2})/);
+      if (!m) return String(t);
+      let h = Number(m[1]);
+      const suffix = h >= 12 ? "PM" : "AM";
+      h = h % 12 || 12;
+      return `${h}:${m[2]} ${suffix}`;
     }
 
-    async function onSubjectToggle(cb) {
-      const box = cb.closest(".subject-item").querySelector(".topic-box");
-      if (!cb.checked) {
-        box.classList.add("d-none");
-        box.innerHTML = "";
-        return;
-      }
-      box.classList.remove("d-none");
-      box.innerHTML = `<div class="spinner spinner-border spinner-border-sm"></div>`;
-      try {
-        const res = await API.get(`/subjects/${cb.value}/topics`);
-        const topics = res.data && (Array.isArray(res.data) ? res.data : res.data.topics || []);
-        if (!topics.length) {
-          box.innerHTML = `<span class="small text-muted">No topics available.</span>`;
-          return;
-        }
-        box.innerHTML = `
-          <div class="form-check">
-            <input class="form-check-input topic-all" type="checkbox" id="all-${cb.value}" checked />
-            <label class="form-check-label small" for="all-${cb.value}">All topics</label>
-          </div>
-          <div class="topic-items">
-            ${topics.map((t) => `
-              <div class="form-check">
-                <input class="form-check-input topic-check" type="checkbox" data-subject="${cb.value}" value="${t.topicId}" />
-                <label class="form-check-label small" for="">${UI.safeHtml(t.topicName)}</label>
-              </div>`).join("")}
+    // "9:00 – 10:00 AM" when both ends share a period, otherwise "9:00 AM – 10:30 PM".
+    function fmtRange(start, end) {
+      const a = fmtTime(start);
+      const b = fmtTime(end);
+      if (!a || !b) return a || b || "";
+      return a.slice(-2) === b.slice(-2) ? `${a.slice(0, -3)} – ${b}` : `${a} – ${b}`;
+    }
+
+    const hoursLabel = (h) => (Math.round(h * 10) % 10 === 0 ? String(Math.round(h)) : (Math.round(h * 10) / 10).toString());
+    const dateLabel = (iso) => {
+      const d = new Date(iso + "T00:00:00");
+      return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short", year: "numeric" });
+    };
+
+    // The plan that is running now: one covering today, otherwise the newest.
+    function pickPlan(plans) {
+      if (!plans.length) return null;
+      const today = todayISO();
+      return plans.find((p) => (!p.startDate || p.startDate <= today) && (!p.endDate || p.endDate >= today))
+        || plans[0];
+    }
+
+    // Sessions of today; a plan that has not reached today yet (or a finished
+    // one) still shows its nearest day instead of an empty card.
+    function daySessions(plan) {
+      const sessions = (plan && plan.sessions) || [];
+      if (!sessions.length) return { sessions: [], date: "", today: true };
+      const today = todayISO();
+      const forToday = sessions.filter((s) => s.date === today);
+      if (forToday.length) return { sessions: forToday, date: today, today: true };
+
+      const dates = [...new Set(sessions.map((s) => s.date))].sort();
+      const upcoming = dates.find((d) => d >= today);
+      const chosen = upcoming || dates[0];
+      return { sessions: sessions.filter((s) => s.date === chosen), date: chosen, today: chosen === today };
+    }
+
+    function goalCard(plan, day) {
+      if (!plan) {
+        return `
+          <div class="card p-4 h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-bullseye me-2"></i>Today's Study Goal</h6>
+            <div class="empty-state py-4"><i class="bi bi-hourglass-split"></i>
+              <p class="mb-0 small">No study plan yet. Create one to get a daily study goal.</p>
+            </div>
           </div>`;
-        const all = box.querySelector(".topic-all");
-        all.addEventListener("change", () => {
-          box.querySelectorAll(".topic-check").forEach((t) => (t.checked = false));
-          box.querySelectorAll(".topic-check").forEach((t) => (t.disabled = all.checked));
-        });
-        box.querySelectorAll(".topic-check").forEach((t) =>
-          t.addEventListener("change", () => {
-            const anyChecked = [...box.querySelectorAll(".topic-check")].some((x) => x.checked);
-            all.checked = false;
-            all.disabled = anyChecked;
-          })
-        );
-      } catch (e) {
-        box.innerHTML = `<span class="small text-danger">${UI.safeHtml(e.message)}</span>`;
       }
-    }
+      const spanDays = plan.startDate && plan.endDate
+        ? Math.round((new Date(plan.endDate) - new Date(plan.startDate)) / 86400000) + 1
+        : 1;
+      const days = Number.isFinite(spanDays) && spanDays > 0 ? spanDays : 1;
+      const target = Math.max(1, Math.round((plan.totalHours || days) / days));
+      const done = day.sessions.filter((s) => s.status === "COMPLETED")
+        .reduce((sum, s) => sum + Number(s.durationMinutes || 0), 0) / 60;
+      const pct = Math.min(100, Math.round((done / target) * 100));
+      const unit = hoursLabel(target) === "1" ? "hour" : "hours";
 
-    function buildSubjectsPayload() {
-      const selections = [];
-      subjectsData.forEach((s) => {
-        const item = subjectList.querySelector(`#subj-${s.subjectId}`)?.closest(".subject-item");
-        if (!item) return;
-        const cb = item.querySelector(".subject-check");
-        if (!cb.checked) return;
-        const all = item.querySelector(".topic-all");
-        if (all && all.checked) {
-          selections.push({ subjectId: s.subjectId, allTopics: true, topics: [] });
-          return;
-        }
-        const topics = [...item.querySelectorAll(".topic-check:checked")].map((t) => Number(t.value));
-        selections.push({ subjectId: s.subjectId, allTopics: false, topics });
-      });
-      return selections;
-    }
-
-    function buildAvailableTime() {
-      const availableTime = {};
-      document.querySelectorAll(".slot-row").forEach((row) => {
-        const name = row.querySelector(".slot-enable").dataset.slot;
-        const enabled = row.querySelector(".slot-enable").checked;
-        if (!enabled) return;
-        availableTime[name] = {
-          enabled: true,
-          start: row.querySelector(".slot-start").value,
-          end: row.querySelector(".slot-end").value,
-        };
-      });
-      return availableTime;
-    }
-
-    async function loadPlan(planId) {
-      const resultBox = document.getElementById("plan-result");
-      resultBox.innerHTML = `<div class="card p-5 text-center"><div class="spinner"></div></div>`;
-      try {
-        const res = await API.get(`/study-plans/${planId}`);
-        showPlan(res.data || {});
-      } catch (e) {
-        resultBox.innerHTML = `<div class="card p-5 text-center"><div class="empty-state"><i class="bi bi-exclamation-circle"></i><p>${UI.safeHtml(e.message)}</p></div></div>`;
-      }
-    }
-
-    function priorityBadge(p) {
-      const map = { CRITICAL: "badge-soft-danger", HIGH: "badge-soft-warning", MEDIUM: "badge-soft-info", LOW: "badge-soft" };
-      return `<span class="badge ${map[p] || "badge-soft"}">${UI.safeHtml(p || "")}</span>`;
-    }
-
-    function statusBadge(s) {
-      const map = { COMPLETED: "badge-soft-green", SKIPPED: "badge-soft-secondary", PENDING: "badge-soft" };
-      return `<span class="badge ${map[s] || "badge-soft"}">${UI.safeHtml(s || "")}</span>`;
-    }
-
-    function showPlan(p) {
-      const resultBox = document.getElementById("plan-result");
-      const sessions = p.sessions || [];
-      const sessionsDone = sessions.filter((s) => s.status !== "PENDING").length;
-      const remaining = sessions.length - sessionsDone;
-      const dist = p.subjectDistribution || [];
-      const priorityTopics = p.priorityTopics || [];
-      const deferred = p.deferredTopics || [];
-      const progress = p.completionPercent || 0;
-
-      resultBox.innerHTML = `
-        <div class="card p-4">
-          <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
-            <div>
-              <h5 class="fw-bold mb-0"><i class="bi bi-calendar-check me-2"></i>${UI.safeHtml(p.planType || "Study Plan")}</h5>
-              <span class="text-muted small">${p.startDate || ""} → ${p.endDate || ""} · ${p.totalHours || 0} total hours · ${sessions.length} sessions</span>
-            </div>
-            <div class="d-flex gap-2">
-              <button class="btn btn-ghost btn-sm" id="delete-plan-btn" title="Delete plan"><i class="bi bi-trash"></i></button>
-            </div>
+      return `
+        <div class="card p-4 h-100">
+          <h6 class="fw-bold mb-3"><i class="bi bi-bullseye me-2"></i>Today's Study Goal</h6>
+          <div class="fw-bold" style="font-size:2.5rem;line-height:1;background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">
+            ${hoursLabel(done)}<span style="font-size:1.1rem;-webkit-text-fill-color:var(--text-muted);"> / ${hoursLabel(target)} ${unit}</span>
           </div>
-
-          <div class="row g-3 mb-3">
-            <div class="col-md-4">
-              <div class="border rounded p-3 h-100">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                  <span class="small text-muted">Completion</span>
-                  <span class="fw-semibold">${progress}%</span>
-                </div>
-                <div class="progress" style="height:8px;">
-                  <div class="progress-bar" style="width:${progress}%"></div>
-                </div>
-                <div class="small text-muted mt-2">${p.completedSessions || 0} done · ${remaining} remaining</div>
-              </div>
-            </div>
-            <div class="col-md-4">
-              <div class="border rounded p-3 h-100">
-                <div class="small text-muted mb-1">Subjects covered</div>
-                <div class="fw-bold fs-5">${p.subjectCount || 0}</div>
-                <div class="small text-muted">${p.topicCount || 0} topics · ${p.highPriorityCount || 0} high priority</div>
-              </div>
-            </div>
-            <div class="col-md-4">
-              <div class="border rounded p-3 h-100">
-                <div class="small text-muted mb-1">Subject hours</div>
-                ${dist.slice(0, 4).map((d) => `
-                  <div class="d-flex justify-content-between small">
-                    <span class="text-truncate">${UI.safeHtml(d.name)}</span>
-                    <span class="fw-semibold">${d.hours}h</span>
-                  </div>`).join("") || `<div class="small text-muted">—</div>`}
-              </div>
-            </div>
+          <div class="progress mt-3" style="height:8px;">
+            <div class="progress-bar" style="width:${pct}%;background:var(--gradient);"></div>
           </div>
-
-          ${priorityTopics.length ? `
-            <div class="mb-3">
-              <h6 class="fw-bold"><i class="bi bi-lightning-charge me-2"></i>Priority topics</h6>
-              <div class="table-responsive">
-                <table class="table table-sm table-hover">
-                  <thead><tr><th>Topic</th><th>Priority</th><th>Hours</th><th>Why</th></tr></thead>
-                  <tbody>${priorityTopics.slice(0, 8).map((t) => `
-                    <tr>
-                      <td class="fw-semibold">${UI.safeHtml(t.topic)}<div class="text-muted small">${UI.safeHtml(t.subject || "")}</div></td>
-                      <td>${priorityBadge(t.priority)}</td>
-                      <td><span class="badge badge-soft">${t.recommendedHours || 0}h</span></td>
-                      <td class="text-muted small">${UI.safeHtml(t.reason || "")}</td>
-                    </tr>`).join("")}
-                  </tbody>
-                </table>
-              </div>
-            </div>` : ""}
-
-          ${deferred.length ? `
-            <div class="alert alert-warning py-2 small mb-3">
-              <i class="bi bi-info-circle me-1"></i>
-              ${deferred.length} topic(s) deferred — not enough available time:
-              ${deferred.map((d) => UI.safeHtml(d.topic)).join(", ")}.
-            </div>` : ""}
-
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h6 class="fw-bold mb-0"><i class="bi bi-list-check me-2"></i>Sessions</h6>
-            <span class="text-muted small">Click a session to update it</span>
-          </div>
-          ${sessions.length ? `
-            <div class="table-responsive">
-              <table class="table table-hover">
-                <thead><tr><th>Date</th><th>Time</th><th>Subject</th><th>Topic</th><th>Priority</th><th>Status</th><th></th></tr></thead>
-                <tbody>${sessions.map((s) => `
-                  <tr>
-                    <td class="fw-semibold">${s.date || ""}<div class="text-muted small">${UI.safeHtml(s.day || "")}</div></td>
-                    <td class="small">${s.startTime || ""} - ${s.endTime || ""}<div class="text-muted">${s.durationMinutes || 0}m</div></td>
-                    <td>${UI.safeHtml(s.subject || "Revision")}</td>
-                    <td class="small">${UI.safeHtml(s.topic || "Revision")}</td>
-                    <td>${priorityBadge(s.priority)}</td>
-                    <td>${statusBadge(s.status)}</td>
-                    <td class="text-end">
-                      ${s.status === "PENDING" ? `
-                        <button class="btn btn-ghost btn-sm session-action" data-id="${s.sessionId}" data-action="complete" title="Mark completed"><i class="bi bi-check2-circle"></i></button>
-                        <button class="btn btn-ghost btn-sm session-action" data-id="${s.sessionId}" data-action="skip" title="Skip"><i class="bi bi-forward"></i></button>`
-                      : ""}
-                    </td>
-                  </tr>`).join("")}
-                </tbody>
-              </table>
-            </div>` : `<div class="empty-state"><p>No sessions in this plan.</p></div>`}
+          <div class="text-muted small mt-2">${pct}% of today's study goal completed</div>
         </div>`;
+    }
 
-      document.getElementById("delete-plan-btn").addEventListener("click", async () => {
-        if (!confirm("Delete this study plan?")) return;
-        try {
-          await API.del(`/study-plans/${p.planId}`);
-          UI.showToast("Plan deleted", "success");
-          resultBox.innerHTML = `<div class="card p-5 text-center"><div class="empty-state"><i class="bi bi-calendar3"></i><p class="mb-0">Plan deleted. Generate a new one above.</p></div></div>`;
-        } catch (e) {
-          UI.showToast(e.message, "danger");
-        }
+    function scheduleCard(plan, day) {
+      const rows = day.sessions.map((s) => {
+        const done = s.status === "COMPLETED";
+        return `
+          <div class="session-row d-flex align-items-center gap-3 py-2" style="border-bottom:1px dashed rgba(127,127,127,0.25);">
+            <input type="checkbox" class="session-check" data-id="${s.sessionId}" data-status="${UI.safeHtml(s.status)}"
+                   ${done ? "checked" : ""} aria-label="Mark session completed" />
+            <div class="flex-grow-1 min-w-0">
+              <div class="fw-semibold small text-truncate">${UI.safeHtml(s.subject || "Revision")}</div>
+              <div class="text-muted text-truncate" style="font-size:.75rem">
+                ${UI.safeHtml(fmtRange(s.startTime, s.endTime))} &middot; ${UI.safeHtml(s.topic || "Revision")}
+              </div>
+            </div>
+            <span class="badge badge-soft text-nowrap">${Number(s.durationMinutes || 0)} min</span>
+          </div>`;
+      }).join("");
+
+      const total = day.sessions.length;
+      const completed = day.sessions.filter((s) => s.status === "COMPLETED").length;
+      const pct = total ? Math.round((completed / total) * 100) : 0;
+      const dateNote = !day.today && day.date
+        ? `<span class="text-muted" style="font-size:.75rem">${UI.safeHtml(dateLabel(day.date))}</span>` : "";
+
+      return `
+        <div class="card p-4 h-100">
+          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2">
+            <h6 class="fw-bold mb-0"><i class="bi bi-list-task me-2"></i>Today's Schedule</h6>
+            ${dateNote}
+          </div>
+          ${total ? `
+            <div class="d-flex justify-content-between align-items-center small mb-1">
+              <span class="text-muted">${completed} of ${total} tasks completed</span>
+              <span class="fw-semibold">${pct}%</span>
+            </div>
+            <div class="progress mb-2" style="height:6px;">
+              <div class="progress-bar" style="width:${pct}%;background:var(--gradient);"></div>
+            </div>
+            <div>${rows}</div>`
+          : `<div class="empty-state py-4"><i class="bi bi-calendar-x"></i>
+              <p class="mb-0 small">${plan ? "Nothing scheduled for today. Enjoy the break." : "Create a study plan to see your schedule."}</p>
+             </div>`}
+        </div>`;
+    }
+
+    // One clear line at a time: subject advice first, then the topics the AI
+    // flagged, then whatever the plan itself put first.
+    function recommendationCard(plan, weakSubjects, gaps) {
+      const lines = [];
+      const add = (text) => { if (text && lines.length < 5 && !lines.includes(text)) lines.push(text); };
+
+      [...(weakSubjects || [])]
+        .sort((a, b) => Number(a.priorityRank ?? 99) - Number(b.priorityRank ?? 99))
+        .slice(0, 2)
+        .forEach((w) => { if (w.subjectName) add(`Give more time to ${w.subjectName}.`); });
+
+      (gaps || []).slice(0, 2).forEach((g) => {
+        add(`Spend ${g.recommendedHours || 3} hours on ${g.topicName}.`);
       });
 
-      resultBox.querySelectorAll(".session-action").forEach((btn) =>
-        btn.addEventListener("click", async () => {
-          btn.disabled = true;
+      const priority = [...((plan && plan.priorityTopics) || [])]
+        .sort((a, b) => Number(b.recommendedHours || 0) - Number(a.recommendedHours || 0));
+      if (lines.length < 3) {
+        priority.slice(0, 3).forEach((t) => add(`Focus on ${t.topic}${t.subject ? ` (${t.subject})` : ""}.`));
+      }
+
+      if (!lines.length) {
+        add("Take a test so the AI can read your performance and build recommendations.");
+      }
+
+      const items = lines.map((line) => `
+        <li class="d-flex gap-2 mb-2 small">
+          <i class="bi bi-arrow-right-short text-primary mt-1"></i>
+          <span>${UI.safeHtml(line)}</span>
+        </li>`).join("");
+
+      return `
+        <div class="card p-4 mt-3">
+          <h6 class="fw-bold mb-3"><i class="bi bi-lightbulb me-2"></i>AI Study Recommendation</h6>
+          <ul class="list-unstyled mb-0">${items}</ul>
+        </div>`;
+    }
+
+    function headerCard(plan) {
+      return `
+        <div class="card p-4">
+          <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap">
+            <div>
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h5 class="fw-bold mb-0"><i class="bi bi-calendar2-week me-2"></i>Study Planner</h5>
+                <span class="badge badge-soft-green"><i class="bi bi-stars me-1"></i>AI Powered</span>
+              </div>
+              <p class="text-muted small mb-0 mt-1">Your personalized learning schedule</p>
+            </div>
+            ${plan ? "" : `
+              <button class="btn btn-primary btn-sm text-nowrap" id="create-plan-btn">
+                <i class="bi bi-magic me-1"></i>Create my study plan
+              </button>`}
+          </div>
+        </div>`;
+    }
+
+    function render(plan, weakSubjects, gaps) {
+      const day = daySessions(plan);
+      content.innerHTML = `
+        ${headerCard(plan)}
+        <div class="row g-3 mt-1">
+          <div class="col-lg-4">${goalCard(plan, day)}</div>
+          <div class="col-lg-8">${scheduleCard(plan, day)}</div>
+        </div>
+        ${recommendationCard(plan, weakSubjects, gaps)}`;
+
+      const createBtn = document.getElementById("create-plan-btn");
+      if (createBtn) createBtn.addEventListener("click", () => createPlan(createBtn));
+
+      content.querySelectorAll(".session-check").forEach((cb) =>
+        cb.addEventListener("change", async () => {
+          // A completed session cannot be unticked - there is no un-complete API.
+          if (cb.dataset.status === "COMPLETED" || !cb.checked) {
+            cb.checked = cb.dataset.status === "COMPLETED";
+            if (cb.dataset.status === "COMPLETED") UI.showToast("Session already completed", "info");
+            return;
+          }
+          cb.disabled = true;
           try {
-            await API.put(`/study-plans/sessions/${btn.dataset.id}/${btn.dataset.action}`);
-            UI.showToast("Session updated", "success");
-            loadPlan(p.planId);
+            await API.put(`/study-plans/sessions/${cb.dataset.id}/complete`);
+            UI.showToast("Session marked as completed", "success");
+            await load();
           } catch (e) {
-            btn.disabled = false;
-            UI.showToast(e.message, "danger");
+            cb.disabled = false;
+            cb.checked = false;
+            UI.showToast((e && e.message) || "Could not update the session", "danger");
           }
         })
       );
     }
 
-    document.getElementById("plan-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const form = new FormData(e.target);
-      const data = {
-        planType: form.get("planType"),
-        totalHoursPerDay: Number(form.get("totalHoursPerDay")) || undefined,
-        availableTime: buildAvailableTime(),
-        subjects: buildSubjectsPayload(),
-      };
-      if (!data.subjects.length) {
-        UI.showToast("Select at least one subject", "danger");
-        return;
-      }
-      const resultBox = document.getElementById("plan-result");
-      const btn = document.getElementById("generate-btn");
-      btn.disabled = true;
-      btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Generating...`;
-      resultBox.innerHTML = `<div class="card p-5 text-center"><div class="spinner"></div><p class="text-muted mt-3 mb-0">Creating your study plan...</p></div>`;
-      try {
-        const res = await API.post("/study-plans/generate", data);
-        showPlan(res.data || {});
-      } catch (err) {
-        resultBox.innerHTML = `<div class="card p-5 text-center"><div class="empty-state"><i class="bi bi-exclamation-circle"></i><p>${UI.safeHtml(err.message)}</p></div></div>`;
-      } finally {
-        btn.disabled = false;
-        btn.innerHTML = `<i class="bi bi-magic me-2"></i>Generate Plan`;
-      }
-    });
+    function renderError(message) {
+      content.innerHTML = `
+        <div class="card p-5 text-center">
+          <div style="font-size:3rem;color:var(--danger);"><i class="bi bi-exclamation-octagon"></i></div>
+          <p class="text-muted mt-3 mb-3">${UI.safeHtml(message)}</p>
+          <button class="btn btn-primary btn-sm mx-auto" id="retry-planner">
+            <i class="bi bi-arrow-clockwise me-1"></i>Try again
+          </button>
+        </div>`;
+      const retry = document.getElementById("retry-planner");
+      if (retry) retry.addEventListener("click", load);
+    }
 
-    loadSubjects();
+    async function load() {
+      content.innerHTML = `
+        <div class="card p-5 text-center">
+          <div class="spinner"></div>
+          <p class="text-muted mt-3 mb-0">Loading your study plan...</p>
+        </div>`;
+      try {
+        const [plansRes, weakRes, gapsRes] = await Promise.all([
+          API.get("/study-plans"),
+          API.get("/ai/weak-subjects").catch(() => ({ data: [] })),
+          API.get("/ai/knowledge-gaps").catch(() => ({ data: [] })),
+        ]);
+        const plans = Array.isArray(plansRes.data) ? plansRes.data : [];
+        render(pickPlan(plans),
+          Array.isArray(weakRes.data) ? weakRes.data : [],
+          Array.isArray(gapsRes.data) ? gapsRes.data : []);
+      } catch (e) {
+        renderError((e && e.message) || "Could not load your study plan.");
+      }
+    }
+
+    // First run: build a weekly plan with the AI defaults - four subjects,
+    // all of their topics, five hours a day across morning, afternoon and
+    // evening. The student can regenerate it from the plan itself later.
+    async function createPlan(btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Creating...`;
+      try {
+        const subjectsRes = await API.get("/subjects");
+        const subjects = (Array.isArray(subjectsRes.data) ? subjectsRes.data : subjectsRes.data?.subjects || [])
+          .filter((s) => Number(s.topicCount || 0) > 0)
+          .slice(0, 4);
+        if (!subjects.length) throw { message: "No subjects with topics are available yet." };
+
+        await API.post("/study-plans/generate", {
+          planType: "WEEKLY",
+          totalHoursPerDay: 5,
+          availableTime: {
+            morning: { enabled: true, start: "06:00", end: "09:00" },
+            afternoon: { enabled: true, start: "14:00", end: "17:00" },
+            evening: { enabled: true, start: "18:00", end: "21:00" },
+          },
+          subjects: subjects.map((s) => ({ subjectId: s.subjectId, allTopics: true, topics: [] })),
+        });
+        UI.showToast("Study plan created", "success");
+        await load();
+      } catch (e) {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="bi bi-magic me-1"></i>Create my study plan`;
+        UI.showToast((e && e.message) || "Could not create the study plan", "danger");
+      }
+    }
+
+    load();
   </script>
 </body>
 </html>

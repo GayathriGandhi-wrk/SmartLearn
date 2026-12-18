@@ -593,6 +593,68 @@ class TopicResourceServiceImplTest {
         when(resourceViewRepository.findById(3L)).thenReturn(Optional.of(view));
     }
 
+    /** One clip question as the AI service returns it. */
+    private Map<String, Object> videoRow(int start, int end, String text) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("question_text", text);
+        row.put("option_a", text + " a");
+        row.put("option_b", text + " b");
+        row.put("option_c", text + " c");
+        row.put("option_d", text + " d");
+        row.put("correct_answer", "A");
+        row.put("explanation", "because " + text);
+        row.put("difficulty", "BEGINNER");
+        row.put("video_url", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        row.put("video_title", "Pointers in 10 minutes");
+        row.put("start_seconds", start);
+        row.put("end_seconds", end);
+        row.put("clip_seconds", end - start);
+        return row;
+    }
+
+    @Test
+    @DisplayName("a learned check opens with questions answered from watched clips")
+    void videoQuestionsLeadTheLearnedCheck() {
+        withView(resourceView(com.student.performance.entity.ResourceView.ResourceType.VIDEO,
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ", 300, "already fetched", 300));
+
+        List<Object> clips = List.of(
+                videoRow(0, 30, "Clip question 0"),
+                videoRow(30, 90, "Clip question 1"),
+                videoRow(90, 120, "Clip question 2"),
+                videoRow(120, 150, "Clip question 3"),
+                videoRow(150, 180, "Clip question 4"));
+        when(aiServiceClient.generateVideoQuestions(any(), any(), any(), anyInt(), any(), any()))
+                .thenReturn(Map.of("available", true, "questions", clips, "provider", "cloze"));
+        when(aiServiceClient.generateQuestions(any(), any(), any(), any(), anyInt(), any(), any(), any()))
+                .thenAnswer(inv -> smartReply(15, inv.getArgument(5)));
+
+        TopicResourceDto.GenerateResponse response = generate(20);
+
+        assertThat(response.questions()).hasSize(20);
+        assertThat(testQuestions).hasSize(20);
+
+        List<Integer> starts = List.of(0, 30, 90, 120, 150);
+        for (int i = 0; i < 5; i++) {
+            Question q = testQuestions.get(i).getQuestion();
+            assertThat(q.getVideoUrl()).isEqualTo("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+            assertThat(q.getVideoStartSeconds()).isEqualTo(starts.get(i));
+            assertThat(q.getVideoClipSeconds()).isIn(30, 60);
+            assertThat(q.getVideoEndSeconds() - q.getVideoStartSeconds())
+                    .isEqualTo(q.getVideoClipSeconds());
+            // Per-student hash, so the same clip can serve every student.
+            assertThat(q.getContentHash()).isEqualTo(TopicResourceServiceImpl.hash(
+                    "42|video|https://www.youtube.com/watch?v=dQw4w9WgXcQ|"
+                            + starts.get(i) + "|Clip question " + i));
+        }
+        assertThat(testQuestions.subList(5, 20))
+                .allMatch(tq -> tq.getQuestion().getVideoUrl() == null);
+
+        // The rest of the batch was still requested from the normal generator.
+        verify(aiServiceClient).generateQuestions(eq("Pointers"), eq("C Programming"), any(),
+                eq("BEGINNER"), eq(15), any(), any(), any());
+    }
+
     @Test
     @DisplayName("the questions are written from what the video actually said")
     void passesTheTranscriptToTheModel() {

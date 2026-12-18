@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Test Results - Smart Learn</title>
+  <title>My Result - Smart Learn</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
   <link rel="stylesheet" href="/css/styles.css" />
@@ -18,13 +18,13 @@
     ThemeManager.init();
     if (!API.isAuthenticated()) window.location.href = "/pages/auth/login.html";
 
-    UI.renderShell(UI.roleItems(), "/pages/student/test-result.html", "Test Results");
+    UI.renderShell(UI.roleItems(), "/pages/student/test-result.html", "My Result");
     const content = document.getElementById("page-content");
 
     const lastResult = sessionStorage.getItem("sp_last_result");
     content.innerHTML = `
       <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <div><h5 class="fw-bold mb-1">Test Results</h5><span class="text-muted small">Review your adaptive test performance</span></div>
+        <div><h5 class="fw-bold mb-1">My Result</h5><span class="text-muted small">Review your adaptive test performance</span></div>
         <a href="/pages/student/adaptive-test.html" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New Test</a>
       </div>
       <div id="latest-result-card"></div>
@@ -34,6 +34,19 @@
         </div>
         <div class="table-responsive mt-2" id="history-table"><div class="spinner"></div></div>
       </div>`;
+
+    async function startRetest(testId, btn) {
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Starting...'; }
+      try {
+        const res = await API.post(`/tests/${testId}/retest`, {});
+        const test = res.data;
+        if (!test || !test.testId) throw new Error("Could not start re-test.");
+        window.location.href = `/pages/student/adaptive-test.html?testId=${encodeURIComponent(test.testId)}`;
+      } catch (e) {
+        UI.showToast(e.message || "Could not start re-test", "danger");
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Re-test'; }
+      }
+    }
 
     async function loadHistory() {
       const box = document.getElementById("history-table");
@@ -53,11 +66,17 @@
               <td>${h.percentage ?? "-"}%</td>
               <td><span class="badge badge-soft">${UI.safeHtml(h.grade || "-")}</span></td>
               <td class="text-muted small">${h.submittedAt ? new Date(h.submittedAt).toLocaleString() : "-"}</td>
-              <td><a class="btn btn-sm btn-ghost" href="#" data-view="${h.testId}">View</a></td>
+              <td class="text-nowrap">
+                <a class="btn btn-sm btn-ghost" href="#" data-view="${h.testId}">View</a>
+                ${h.status === "COMPLETED" ? `<button class="btn btn-sm btn-outline-primary ms-1" data-retest="${h.testId}"><i class="bi bi-arrow-repeat me-1"></i>Re-test</button>` : ""}
+              </td>
             </tr>`).join("")}
           </tbody></table>`;
         box.querySelectorAll("[data-view]").forEach((a) =>
           a.addEventListener("click", (e) => { e.preventDefault(); loadResult(a.dataset.view, true); })
+        );
+        box.querySelectorAll("[data-retest]").forEach((btn) =>
+          btn.addEventListener("click", () => startRetest(btn.dataset.retest, btn))
         );
       } catch (e) {
         box.innerHTML = `<div class="empty-state"><p>${UI.safeHtml(e.message)}</p></div>`;

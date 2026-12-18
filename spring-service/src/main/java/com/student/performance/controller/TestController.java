@@ -33,6 +33,13 @@ public class TestController {
                 testService.startTest(securityUtils.getCurrentStudentId(), request)));
     }
 
+    @PostMapping("/{testId}/retest")
+    @Operation(summary = "Re-test the same questions from a previous test")
+    public ResponseEntity<ApiResponse<TestDto.ActiveTestResponse>> retest(@PathVariable Long testId) {
+        return ResponseEntity.ok(ApiResponse.ok("Re-test started",
+                testService.retest(testId, securityUtils.getCurrentStudentId())));
+    }
+
     @GetMapping("/active")
     @Operation(summary = "Get the current active test")
     public ResponseEntity<ApiResponse<TestDto.ActiveTestResponse>> active() {

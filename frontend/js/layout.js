@@ -65,7 +65,7 @@
             </a>
           `).join("")}
         `).join("")}
-        <div class="nav-section">Account</div>
+        ${items.some((s) => s.header === "Account") ? "" : `<div class="nav-section">Account</div>`}
         <a href="javascript:void(0)" class="nav-link" id="logout-link">
           <i class="bi bi-box-arrow-right"></i><span>Logout</span>
         </a>
@@ -82,7 +82,7 @@
         <div class="actions">
           ${actionsHtml || ""}
           <button class="btn btn-ghost" data-theme-toggle aria-label="Theme toggle"><i class="bi bi-moon"></i></button>
-          <div class="avatar" id="navbar-avatar" title="My profile">U</div>
+          <div class="avatar" id="navbar-avatar" title="My profile" role="button" tabindex="0" aria-label="Open my profile">U</div>
         </div>
       </nav>`;
   }
@@ -111,6 +111,13 @@
     const avatar = document.getElementById("navbar-avatar");
     const user = window.API.getUser();
     if (avatar && user) avatar.textContent = initials(user.fullName || user.name || "U");
+    if (avatar) {
+      const openProfile = () => { window.location.href = "/pages/admin/profile.html"; };
+      avatar.addEventListener("click", openProfile);
+      avatar.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openProfile(); }
+      });
+    }
     // Inactive idle check -> redirect login
     if (!window.API.isAuthenticated() && window.location.pathname.includes("student")) {
       window.location.href = "/pages/auth/login.html";
@@ -127,22 +134,23 @@
       ]},
       { header: "Assessments", items: [
         { label: "Adaptive Test", icon: "clipboard-check", href: "/pages/student/adaptive-test.html" },
-        { label: "My Results", icon: "trophy", href: "/pages/student/test-result.html" },
+        { label: "My Result", icon: "trophy", href: "/pages/student/test-result.html" },
       ]},
       { header: "AI Tools", items: [
-        { label: "Predict My Score", icon: "crystal", href: "/pages/student/prediction.html" },
+        { label: "Predict My Score", icon: "gem", href: "/pages/student/prediction.html" },
         { label: "Study Planner", icon: "calendar-check", href: "/pages/student/study-planner.html" },
       ]},
       { header: "Insights", items: [
-        { label: "Analytics", icon: "bar-chart-line", href: "/pages/student/analytics.html" },
         { label: "Chat Assistant", icon: "robot", href: "/pages/student/chatbot.html" },
+      ]},
+      { header: "Account", items: [
+        { label: "My Profile", icon: "person", href: "/pages/admin/profile.html" },
       ]},
     ];
     if (user.role === "ADMIN") {
       return [{ header: "Admin", items: [
         { label: "Manage Students", icon: "people", href: "/pages/admin/students.html" },
         { label: "Manage Subjects", icon: "book", href: "/pages/admin/subjects.html" },
-        { label: "Manage Questions", icon: "card-text", href: "/pages/admin/questions.html" },
         { label: "My Profile", icon: "person", href: "/pages/admin/profile.html" },
       ]}];
     }

@@ -14,6 +14,7 @@
   <script src="/js/theme.js"></script>
   <script src="/js/api-client.js"></script>
   <script src="/js/layout.js"></script>
+  <script src="/js/video-picker.js"></script>
   <script>
     ThemeManager.init();
     if (!API.isAuthenticated()) window.location.href = "/pages/auth/login.html";
@@ -31,6 +32,11 @@
     const answers = {};
     let pendingTest = null;
     let resumeTicker = null;
+    let clipPlayer = null;
+    let clipEnded = false;
+    // A click inside the embedded player must not be mistaken for the student
+    // leaving the test window.
+    let videoInteractionUntil = 0;
 
     function warnScreenshot() {
       screenshotCount++;
@@ -50,6 +56,10 @@
     });
     window.addEventListener("blur", () => {
       if (!testActive) return;
+      // Clicking the embedded clip can move focus into YouTube's iframe. That
+      // is still the student being on the test, not a screenshot attempt.
+      if (Date.now() < videoInteractionUntil) return;
+      if (document.activeElement && document.activeElement.tagName === "IFRAME") return;
       warnScreenshot();
     });
 
@@ -94,6 +104,27 @@
         <div class="progress mb-4"><div class="progress-bar" id="test-progress" style="width:0%"></div></div>
 
         <div class="card p-4" id="question-card">
+          <div class="video-quest" id="video-quest" style="display:none;">
+            <div class="video-quest-head">
+              <span class="video-quest-badge"><i class="bi bi-camera-reels-fill"></i>VIDEO QUEST</span>
+              <span class="video-quest-dots" id="video-quest-dots"></span>
+              <span class="video-quest-xp"><i class="bi bi-lightning-charge-fill"></i>+10 XP</span>
+            </div>
+            <div class="video-quest-meta">
+              <span class="video-quest-title" id="video-quest-title">Video clip</span>
+              <span id="video-quest-clock"></span>
+            </div>
+            <div class="video-quest-player" id="video-quest-player"></div>
+            <div class="video-quest-bar"><div id="video-quest-bar-fill"></div></div>
+            <div class="d-flex justify-content-between align-items-center gap-2 mt-2 flex-wrap">
+              <span class="video-quest-hint" id="video-quest-hint">
+                <i class="bi bi-earbuds me-1"></i>Watch the clip, then answer what you hear.
+              </span>
+              <button type="button" class="btn btn-outline-primary btn-sm" id="video-replay-btn">
+                <i class="bi bi-arrow-repeat me-1"></i>Replay clip
+              </button>
+            </div>
+          </div>
           <div class="d-flex justify-content-between align-items-center mb-3">
             <span class="badge badge-soft" id="q-difficulty">BEGINNER</span>
             <span class="text-muted small" id="q-marks">1 mark</span>
@@ -108,6 +139,12 @@
           <button class="btn btn-primary" id="next-btn">Next<i class="bi bi-chevron-right ms-1"></i></button>
         </div>
       </div>`;
+
+    // Touching the clip is a normal part of answering, not an attempt to leave
+    // the test. The blur handler reads this short grace window.
+    document.getElementById("video-quest").addEventListener("pointerdown", () => {
+      videoInteractionUntil = Date.now() + 2000;
+    }, true);
 
     /**
      * Lists the concepts the student has studied through videos or sites but
@@ -193,6 +230,110 @@
       }
     }
 
+    const clock = (seconds) => {
+      const total = Math.max(0, Math.floor(Number(seconds) || 0));
+      return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+    };
+
+    /** The video questions in this test, in the order they are served. */
+    function videoQuestions() {
+      return (activeTest && Array.isArray(activeTest.questions) ? activeTest.questions : [])
+        .filter((q) => q && q.videoUrl);
+    }
+
+    /** The five-dot "quest trail" that fills in as video answers are locked. */
+    function renderVideoDots(q) {
+      const dots = document.getElementById("video-quest-dots");
+      if (!dots) return;
+      const list = videoQuestions();
+      const position = list.findIndex((item) => item.testQuestionId === q.testQuestionId);
+      dots.innerHTML = list.map((item, index) => {
+        const done = answers[item.testQuestionId] ? " done" : "";
+        const active = index === position ? " active" : "";
+        const label = answers[item.testQuestionId]
+          ? '<i class="bi bi-check-lg"></i>'
+          : String(index + 1);
+        return `<span class="vq-dot${done}${active}" title="Video quest ${index + 1}">${label}</span>`;
+      }).join("");
+    }
+
+    function teardownVideoQuest() {
+      if (clipPlayer) {
+        try { clipPlayer.stop(); } catch (e) { /* player already gone */ }
+        clipPlayer = null;
+      }
+      const host = document.getElementById("video-quest-player");
+      if (host) host.innerHTML = "";
+    }
+
+    /**
+     * Shows the clip that belongs to this question. The player is deliberately
+     * re-mounted per question so the previous clip can never keep playing while
+     * the student reads the next one.
+     */
+    function renderVideoQuest(q) {
+      const wrap = document.getElementById("video-quest");
+      const card = document.getElementById("question-card");
+      if (!wrap || !card) return;
+
+      teardownVideoQuest();
+      clipEnded = false;
+      wrap.classList.remove("clip-complete");
+
+      if (!q || !q.videoUrl) {
+        wrap.style.display = "none";
+        card.classList.remove("video-quest-active");
+        return;
+      }
+      const info = VideoPicker.youtubeInfo(q.videoUrl);
+      if (!info.videoId) {
+        wrap.style.display = "none";
+        card.classList.remove("video-quest-active");
+        return;
+      }
+
+      const start = Math.max(0, Number(q.videoStartSeconds) || 0);
+      const end = Math.max(start + 1,
+        Number(q.videoEndSeconds) || (start + (Number(q.videoClipSeconds) || 30)));
+      const clipSeconds = Math.max(1, end - start);
+
+      wrap.style.display = "";
+      card.classList.add("video-quest-active");
+      renderVideoDots(q);
+
+      document.getElementById("video-quest-title").textContent = q.videoTitle || "Video clip";
+      document.getElementById("video-quest-clock").innerHTML =
+        `<i class="bi bi-clock-history me-1"></i>${clipSeconds}s clip &middot; ${clock(start)}&ndash;${clock(end)}`;
+      document.getElementById("video-quest-hint").innerHTML =
+        '<i class="bi bi-earbuds me-1"></i>Watch the clip, then answer what you hear.';
+      const fill = document.getElementById("video-quest-bar-fill");
+      fill.style.width = "0%";
+      const host = document.getElementById("video-quest-player");
+      host.innerHTML = "";
+
+      clipPlayer = VideoPicker.mountPlayer(host, { videoId: info.videoId }, {
+        startSeconds: start,
+        endSeconds: end,
+        autoplay: true,
+        onTick: (state) => {
+          if (!state || clipEnded) return;
+          fill.style.width = `${Math.round((state.progress || 0) * 100)}%`;
+          const elapsed = Math.max(0, Math.min(clipSeconds,
+            Math.floor((state.currentTime || 0) - start)));
+          document.getElementById("video-quest-clock").innerHTML =
+            `<i class="bi bi-clock-history me-1"></i>${clock(elapsed)} / ${clipSeconds}s`;
+        },
+        onClipEnd: () => {
+          clipEnded = true;
+          wrap.classList.add("clip-complete");
+          fill.style.width = "100%";
+          document.getElementById("video-quest-hint").innerHTML =
+            '<i class="bi bi-check2-circle me-1"></i>Clip finished &mdash; lock in your answer!';
+          UI.showToast("Video clip cleared! Pick your answer.", "success");
+        },
+      });
+    }
+
     function renderQuestion() {
       const q = activeTest.questions[currentQuestionIndex];
       document.getElementById("test-title").textContent = activeTest.title || "Adaptive Test";
@@ -219,6 +360,8 @@
       document.getElementById("test-progress").style.width =
         `${((currentQuestionIndex + 1) / activeTest.totalQuestions) * 100}%`;
 
+      renderVideoQuest(q);
+
       const saved = answers[q.testQuestionId];
       const options = [
         { key: "A", text: q.optionA },
@@ -236,6 +379,7 @@
           answers[q.testQuestionId] = btn.dataset.key;
           document.querySelectorAll(".option-btn").forEach((b) => b.classList.remove("selected"));
           btn.classList.add("selected");
+          if (q.videoUrl) renderVideoDots(q);
         })
       );
 
@@ -357,6 +501,7 @@
       isSubmitting = true;
       clearInterval(timerInterval);
       testActive = false;
+      teardownVideoQuest();
       const payload = { answers: Object.entries(answers).map(([testQuestionId, selectedAnswer]) => ({
         testQuestionId: Number(testQuestionId),
         selectedAnswer,
@@ -373,8 +518,18 @@
         // them on a dead test screen with their answers still in memory.
         isSubmitting = false;
         testActive = true;
+        renderQuestion();
       }
     }
+
+    document.getElementById("video-replay-btn").addEventListener("click", () => {
+      clipEnded = false;
+      const wrap = document.getElementById("video-quest");
+      if (wrap) wrap.classList.remove("clip-complete");
+      document.getElementById("video-quest-hint").innerHTML =
+        '<i class="bi bi-earbuds me-1"></i>Watch the clip, then answer what you hear.';
+      if (clipPlayer && clipPlayer.replay) clipPlayer.replay();
+    });
 
     document.getElementById("next-btn").addEventListener("click", () => {
       if (currentQuestionIndex === activeTest.totalQuestions - 1) return submitTest();

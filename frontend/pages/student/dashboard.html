@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -24,175 +24,456 @@
     UI.renderShell(UI.roleItems(), "/pages/student/dashboard.html", "Student Dashboard");
 
     const content = document.getElementById("page-content");
+    const today = new Date();
+    const formattedDate = today.toLocaleDateString(undefined, {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+
+    const motivationMessages = [
+      "Small progress every day adds up to big results.",
+      "Keep going - consistency beats intensity.",
+      "Every test is a step closer to mastery.",
+      "Believe in your effort. Your growth is showing.",
+      "Focus on progress, not perfection.",
+    ];
+    const motivationalMessage = motivationMessages[today.getDate() % motivationMessages.length];
+
     content.innerHTML = `
-      <div id="welcome-hero" class="card p-4 mb-4 animate">
-        <h2 class="fw-bold mb-1">Hello, <span id="student-name">Student</span>! 👋</h2>
-        <p class="text-muted mb-0" id="student-sub">Track your performance, take adaptive tests and unlock your potential.</p>
-      </div>
-
-      <div class="row g-3 mb-4" id="stat-cards">
-          <div class="col-md-3 col-6"><div class="card stat-card"><div class="stat-icon" style="background:linear-gradient(135deg,#6d28d9,#a78bfa);"><i class="bi bi-award"></i></div><div><div class="stat-label">Tests Taken</div><div class="stat-value skeleton">&nbsp;</div></div></div></div>
-        <div class="col-md-3 col-6"><div class="card stat-card"><div class="stat-icon" style="background:linear-gradient(135deg,#00b894,#55efc4);"><i class="bi bi-percent"></i></div><div><div class="stat-label">Avg Score</div><div class="stat-value skeleton">&nbsp;</div></div></div></div>
-          <div class="col-md-3 col-6"><div class="card stat-card"><div class="stat-icon" style="background:linear-gradient(135deg,#8b5cf6,#ddd6fe);"><i class="bi bi-graph-up"></i></div><div><div class="stat-label">Accuracy</div><div class="stat-value skeleton">&nbsp;</div></div></div></div>
-        <div class="col-md-3 col-6"><div class="card stat-card"><div class="stat-icon" style="background:linear-gradient(135deg,#e17055,#fab1a0);"><i class="bi bi-star"></i></div><div><div class="stat-label">Total XP</div><div class="stat-value skeleton">&nbsp;</div></div></div></div>
-      </div>
-
-      <div class="row g-3">
-        <div class="col-lg-8">
-          <div class="card p-3 mb-4">
-            <div class="d-flex justify-content-between align-items-center px-2 py-1">
-              <h6 class="fw-bold mb-0"><i class="bi bi-clipboard-data me-2"></i>Recent Test Performance</h6>
-              <a href="/pages/student/test-result.html" class="btn btn-sm btn-ghost">View all</a>
+      <!-- A. Welcome section -->
+      <div class="card p-4 mb-4 animate" id="welcome-hero">
+        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+          <div class="d-flex align-items-center gap-3">
+            <div id="welcome-avatar" class="avatar" style="width:64px;height:64px;font-size:1.3rem;flex:0 0 64px;overflow:hidden;">
+              <span id="welcome-initials">S</span>
             </div>
-            <canvas id="score-chart" height="110"></canvas>
+            <div>
+              <p class="text-muted mb-1 fw-semibold" style="font-size:0.9rem;">Welcome back, Student!</p>
+              <h2 class="fw-bold mb-1" id="welcome-name">Student</h2>
+              <p class="text-muted mb-0" id="welcome-motivation"><i class="bi bi-stars me-1" style="color:var(--primary);"></i>${UI.safeHtml(motivationalMessage)}</p>
+            </div>
           </div>
-          <div class="card p-3">
-            <div class="d-flex justify-content-between align-items-center px-2 py-1">
-              <h6 class="fw-bold mb-0"><i class="bi bi-trophy me-2"></i>Leaderboard</h6>
+          <div class="text-md-end">
+            <div class="text-muted" style="font-size:0.8rem;text-transform:uppercase;letter-spacing:.6px;font-weight:700;">Current date</div>
+            <div class="fw-semibold mt-1" id="welcome-date"><i class="bi bi-calendar3 me-2" style="color:var(--primary);"></i>${UI.safeHtml(formattedDate)}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- B. Performance overview -->
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h5 class="fw-bold mb-0"><i class="bi bi-grid-1x2-fill me-2" style="color:var(--primary);"></i>Performance overview</h5>
+      </div>
+      <div class="row g-3 mb-4" id="stat-cards">
+        <div class="col-md-3 col-6">
+          <div class="card stat-card h-100">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#6d28d9,#a78bfa);"><i class="bi bi-graph-up-arrow"></i></div>
+            <div>
+              <div class="stat-value skeleton" id="stat-overall">&nbsp;</div>
+              <div class="stat-label">Overall performance</div>
             </div>
-            <div id="leaderboard-list" class="py-2"><div class="spinner"></div></div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6">
+          <div class="card stat-card h-100">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#00b894,#55efc4);"><i class="bi bi-clipboard-check"></i></div>
+            <div>
+              <div class="stat-value skeleton" id="stat-tests">&nbsp;</div>
+              <div class="stat-label">Tests completed</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6">
+          <div class="card stat-card h-100">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#fdcb6e,#f39c12);"><i class="bi bi-fire"></i></div>
+            <div>
+              <div class="stat-value skeleton" id="stat-streak">&nbsp;</div>
+              <div class="stat-label">Learning streak</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6">
+          <div class="card stat-card h-100">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#e17055,#fab1a0);"><i class="bi bi-exclamation-triangle"></i></div>
+            <div>
+              <div class="stat-value skeleton" id="stat-weak">&nbsp;</div>
+              <div class="stat-label">Weak subjects</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- C. Performance analytics -->
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h5 class="fw-bold mb-0"><i class="bi bi-bar-chart-line-fill me-2" style="color:var(--primary);"></i>Performance analytics</h5>
+      </div>
+      <div class="row g-3 mb-4">
+        <div class="col-lg-8">
+          <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center px-1 mb-2">
+              <div>
+                <h6 class="fw-bold mb-0">Weekly performance graph</h6>
+                <div class="text-muted" style="font-size:0.78rem;">Illustrative weekly scores, not actual student records.</div>
+              </div>
+              <span class="badge badge-soft">Weekly</span>
+            </div>
+            <canvas id="weekly-chart" height="120"></canvas>
           </div>
         </div>
         <div class="col-lg-4">
-          <div class="card p-3 mb-4">
-            <h6 class="fw-bold"><i class="bi bi-lightning-charge me-2"></i>Quick Actions</h6>
-            <div class="d-grid gap-2">
-              <a href="/pages/student/adaptive-test.html" class="btn btn-primary"><i class="bi bi-clipboard-check me-2"></i>Start Adaptive Test</a>
-              <a href="/pages/student/prediction.html" class="btn btn-outline-primary"><i class="bi bi-crystal me-2"></i>Predict My Score</a>
-              <a href="/pages/student/study-planner.html" class="btn btn-outline-primary"><i class="bi bi-calendar-check me-2"></i>Generate Study Plan</a>
+          <div class="card p-3 h-100">
+            <h6 class="fw-bold mb-1">Previous test vs current test</h6>
+            <div class="text-muted mb-3" style="font-size:0.78rem;">Comparison of your last two completed tests.</div>
+            <div class="d-flex align-items-end justify-content-around text-center gap-2 mb-3" style="min-height:140px;">
+              <div class="flex-fill">
+                <div class="text-muted mb-2" style="font-size:0.8rem;">Previous test</div>
+                <div class="mx-auto rounded-3 d-flex align-items-end justify-content-center" style="width:72px;height:120px;background:rgba(139,92,246,0.08);">
+                  <div id="prev-bar" style="width:100%;height:10%;background:linear-gradient(180deg,#c4b5fd,#8b5cf6);border-radius:10px;transition:height .6s ease;"></div>
+                </div>
+                <div class="fw-bold mt-2" id="prev-score">-</div>
+              </div>
+              <div class="flex-fill">
+                <div class="text-muted mb-2" style="font-size:0.8rem;">Current test</div>
+                <div class="mx-auto rounded-3 d-flex align-items-end justify-content-center" style="width:72px;height:120px;background:rgba(139,92,246,0.08);">
+                  <div id="curr-bar" style="width:100%;height:10%;background:linear-gradient(180deg,#7c3aed,#5b21b6);border-radius:10px;transition:height .6s ease;"></div>
+                </div>
+                <div class="fw-bold mt-2" id="curr-score">-</div>
+              </div>
+            </div>
+            <div class="p-3 rounded-3 text-center" style="background:rgba(139,92,246,0.08);">
+              <div class="text-muted" style="font-size:0.8rem;">Improvement percentage</div>
+              <div class="fw-bold" style="font-size:1.6rem;color:var(--primary);" id="improvement-value">-</div>
+              <div class="small text-muted" id="improvement-note">Based on your last two tests</div>
             </div>
           </div>
-          <div class="card p-3">
-            <h6 class="fw-bold mb-3"><i class="bi bi-bell me-2"></i>Notifications</h6>
-            <div id="notification-list" class="small"><div class="spinner"></div></div>
+        </div>
+      </div>
+
+      <div class="row g-3 mb-4">
+        <div class="col-lg-7">
+          <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center px-1 mb-2">
+              <div>
+                <h6 class="fw-bold mb-0">Subject-wise marks</h6>
+                <div class="text-muted" style="font-size:0.78rem;">Your performance across subjects.</div>
+              </div>
+            </div>
+            <canvas id="subject-marks-chart" height="140"></canvas>
+            <div id="subject-marks-empty" class="text-center text-muted py-5 d-none">
+              <i class="bi bi-bar-chart fs-2 d-block mb-2" style="opacity:.5;"></i>
+              <div class="fw-semibold mb-1">No subject performance yet</div>
+              <div style="font-size:0.82rem;">Attempt tests to see your marks across subjects.</div>
+            </div>
           </div>
         </div>
-      </div>`;
 
-    const user = API.getUser();
-    if (user) {
-      document.getElementById("student-name").textContent = user.fullName || user.name || "Student";
-      document.getElementById("student-sub").textContent =
-        `${user.department || ""} · Semester ${user.semester || "-"} · ${user.email || ""}`;
+        <!-- D. Subject-wise progress -->
+        <div class="col-lg-5">
+          <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center px-1 mb-2">
+              <div>
+                <h6 class="fw-bold mb-0">Subject-wise progress</h6>
+                <div class="text-muted" style="font-size:0.78rem;">Track how far you've come in each subject.</div>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="table align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Subject</th>
+                    <th style="width:55%;">Progress</th>
+                    <th class="text-end">Score</th>
+                  </tr>
+                </thead>
+                <tbody id="subject-progress-body">
+                  <tr><td colspan="3" class="text-center py-4"><div class="spinner"></div></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const user = API.getUser() || {};
+    const studentName = user.fullName || user.name || "Student";
+    document.getElementById("welcome-name").textContent = studentName;
+    document.getElementById("welcome-initials").textContent = UI.initials(studentName);
+
+    const profileImage = user.profileImage || user.profilePictureUrl || user.avatarUrl;
+    if (profileImage) {
+      const avatar = document.getElementById("welcome-avatar");
+      const img = document.createElement("img");
+      img.src = profileImage;
+      img.alt = studentName;
+      img.style.width = "100%";
+      img.style.height = "100%";
+      img.style.objectFit = "cover";
+      img.onerror = () => {
+        avatar.innerHTML = "";
+        const span = document.createElement("span");
+        span.id = "welcome-initials";
+        span.textContent = UI.initials(studentName);
+        avatar.appendChild(span);
+      };
+      avatar.innerHTML = "";
+      avatar.appendChild(img);
     }
 
-    // Load stats
-    async function loadStats() {
+    function setStat(id, value) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = value;
+      el.classList.remove("skeleton");
+    }
+
+    function clampPercent(value) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return null;
+      return Math.max(0, Math.min(100, Math.round(n)));
+    }
+
+    // B. Performance overview
+    async function loadOverview() {
+      let overview = {};
+      let gam = {};
       try {
-        const [overview, gam] = await Promise.all([
-          API.get("/analytics/overview"),
-          API.get("/analytics/gamification"),
+        const [overviewRes, gamRes] = await Promise.all([
+          API.get("/analytics/overview").catch(() => null),
+          API.get("/analytics/gamification").catch(() => null),
         ]);
-        const stats = [
-          { label: "Tests Taken", value: overview.data.totalTests ?? "-" },
-          { label: "Avg Score", value: overview.data.averageScore != null ? overview.data.averageScore + "%" : "-" },
-          { label: "Level", value: overview.data.level ?? gam.data.level ?? "-" },
-          { label: "Total XP", value: gam.data.xpPoints ?? overview.data.xpPoints ?? "-" },
-        ];
-        document.querySelectorAll("#stat-cards .stat-value").forEach((el, i) => {
-          el.textContent = stats[i].value;
-          el.classList.remove("skeleton");
-        });
+        overview = (overviewRes && overviewRes.data) || {};
+        gam = (gamRes && gamRes.data) || {};
       } catch (e) {
-        document.querySelectorAll("#stat-cards .stat-value").forEach((el) => {
-          el.textContent = "-";
-          el.classList.remove("skeleton");
-        });
+        // fall through to defaults
       }
+
+      const avg = overview.averageScore != null ? clampPercent(overview.averageScore) : null;
+      const testsCompleted = overview.totalTests ?? 0;
+      const streak = overview.currentStreak ?? gam.currentStreak ?? 0;
+
+      const subjectAccuracy = Array.isArray(overview.subjectAccuracy) ? overview.subjectAccuracy : [];
+      const weakSubjects = subjectAccuracy.filter((s) => Number(s.accuracy) < 60).length;
+
+      setStat("stat-overall", avg !== null ? avg + "%" : "0%");
+      setStat("stat-tests", String(testsCompleted));
+      setStat("stat-streak", `${streak} ${streak === 1 ? "day" : "days"}`);
+      setStat("stat-weak", String(weakSubjects));
+
+      renderSubjectAnalytics(subjectAccuracy);
+      renderWeeklyChart(overview.weeklyTrend);
     }
 
-    // Load score chart from test history
-    async function loadScoreChart() {
-      try {
-        const res = await API.get("/tests/history");
-        const history = (res.data && res.data.tests) || res.data || [];
-        const ctx = document.getElementById("score-chart");
-        if (!history || !history.length) {
-          ctx.parentElement.innerHTML =
-            `<div class="empty-state py-4"><div class="icon"><i class="bi bi-clipboard-x"></i></div>
-             <p>No tests taken yet. <a href="/pages/student/adaptive-test.html">Take your first test!</a></p></div>`;
-          return;
-        }
-        const labels = history.map((h) => {
-          const d = h.completedAt || h.createdAt;
-          return d ? new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+    // C1. Weekly performance graph (illustrative fallback per spec)
+    function renderWeeklyChart(weeklyTrend) {
+      const ctx = document.getElementById("weekly-chart");
+      let labels = ["Week 1", "Week 2", "Week 3", "Week 4"];
+      let values = [55, 62, 74, 82];
+      let isIllustrative = true;
+
+      if (Array.isArray(weeklyTrend) && weeklyTrend.length >= 2) {
+        const points = weeklyTrend.slice(-8);
+        labels = points.map((p, i) => {
+          if (!p.date) return `Week ${i + 1}`;
+          const d = new Date(p.date);
+          return isNaN(d.getTime()) ? `Week ${i + 1}` : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
         });
-        const scores = history.map((h) => h.score || h.scorePercentage || 0);
-        new Chart(ctx, {
-          type: "line",
+        values = points.map((p) => clampPercent(p.percentage) ?? 0);
+        isIllustrative = false;
+        const note = ctx.parentElement.querySelector(".text-muted");
+        if (note) note.textContent = "Your weekly performance trend based on recent activity.";
+      }
+
+      new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{
+            label: "Performance %",
+            data: values,
+            borderColor: "#7c3aed",
+            backgroundColor: "rgba(124, 58, 237, 0.12)",
+            pointBackgroundColor: "#7c3aed",
+            pointRadius: 4,
+            pointHoverRadius: 5,
+            fill: true,
+            tension: 0.35,
+          }],
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (context) => ` ${context.parsed.y}%${isIllustrative ? " (illustrative)" : ""}`,
+              },
+            },
+          },
+          scales: {
+            y: {
+              min: 0,
+              max: 100,
+              ticks: { callback: (v) => v + "%" },
+              grid: { color: "rgba(124,58,237,0.08)" },
+            },
+            x: { grid: { display: false } },
+          },
+        },
+      });
+    }
+
+    // C2. Subject-wise marks + D. Subject-wise progress
+    function renderSubjectAnalytics(subjectAccuracy) {
+      const data = (Array.isArray(subjectAccuracy) ? subjectAccuracy : [])
+        .filter((s) => s && (s.subject || s.subjectName))
+        .map((s) => ({
+          subject: s.subject || s.subjectName || "Subject",
+          accuracy: clampPercent(s.accuracy) ?? 0,
+        }));
+
+      const marksCtx = document.getElementById("subject-marks-chart");
+      const marksEmpty = document.getElementById("subject-marks-empty");
+
+      if (!data.length) {
+        marksCtx.classList.add("d-none");
+        marksEmpty.classList.remove("d-none");
+      } else {
+        marksCtx.classList.remove("d-none");
+        marksEmpty.classList.add("d-none");
+
+        // Subject-wise marks chart
+        const barColors = data.map((s) => {
+          if (s.accuracy < 50) return "#e17055";
+          if (s.accuracy < 70) return "#fdcb6e";
+          return "#7c3aed";
+        });
+
+        new Chart(marksCtx, {
+          type: "bar",
           data: {
-            labels,
+            labels: data.map((s) => s.subject),
             datasets: [{
-              label: "Score %",
-              data: scores,
-              borderColor: "#7c3aed",
-              backgroundColor: "rgba(139, 92, 246,0.15)",
-              fill: true,
-              tension: 0.35,
-              pointRadius: 4,
+              label: "Marks %",
+              data: data.map((s) => s.accuracy),
+              backgroundColor: barColors,
+              borderRadius: 8,
+              maxBarThickness: 48,
             }],
           },
           options: {
             responsive: true,
             plugins: { legend: { display: false } },
             scales: {
-              y: { min: 0, max: 100, ticks: { callback: (v) => v + "%" } },
+              y: {
+                min: 0,
+                max: 100,
+                ticks: { callback: (v) => v + "%" },
+                grid: { color: "rgba(124,58,237,0.08)" },
+              },
+              x: { grid: { display: false } },
             },
           },
         });
-      } catch (e) {
-        const ctx = document.getElementById("score-chart");
-        if (ctx) ctx.parentElement.innerHTML = `<div class="empty-state py-4">Unable to load chart.</div>`;
       }
+
+      // Subject-wise progress table
+      const tbody = document.getElementById("subject-progress-body");
+      if (!data.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="3" class="text-center text-muted py-4">
+              <i class="bi bi-journal-plus fs-4 d-block mb-2" style="opacity:.5;"></i>
+              <div class="fw-semibold mb-1">No subject progress yet</div>
+              <div style="font-size:0.82rem;">Take a test to start tracking your progress by subject.</div>
+            </td>
+          </tr>`;
+        return;
+      }
+
+      tbody.innerHTML = data.map((s) => {
+        const score = clampPercent(s.accuracy) ?? 0;
+        let barColor = "#7c3aed";
+        if (score < 50) barColor = "#e17055";
+        else if (score < 70) barColor = "#f0a500";
+        return `
+          <tr>
+            <td class="fw-semibold">${UI.safeHtml(s.subject)}</td>
+            <td>
+              <div class="progress" style="height:10px;">
+                <div class="progress-bar" role="progressbar" style="width:${score}%;background:${barColor};" aria-valuenow="${score}" aria-valuemin="0" aria-valuemax="100"></div>
+              </div>
+            </td>
+            <td class="text-end fw-semibold">${score}%</td>
+          </tr>`;
+      }).join("");
     }
 
-    async function loadLeaderboard() {
-      const box = document.getElementById("leaderboard-list");
+    // C3. Previous test vs current test comparison
+    async function loadTestComparison() {
       try {
-        const res = await API.get("/analytics/leaderboard");
-        const rows = (res.data && res.data.leaderboard) || res.data || [];
-        if (!rows.length) {
-          box.innerHTML = `<div class="empty-state py-3"><i class="bi bi-trophy"></i><p class="mb-0">No data yet.</p></div>`;
+        const res = await API.get("/tests/history");
+        const history = (res.data && res.data.tests) || res.data || [];
+        if (!Array.isArray(history) || history.length === 0) {
+          document.getElementById("prev-score").textContent = "-";
+          document.getElementById("curr-score").textContent = "-";
+          document.getElementById("improvement-value").textContent = "-";
+          document.getElementById("improvement-note").textContent = "Take tests to see your comparison.";
           return;
         }
-        const medals = ["🥇", "🥈", "🥉"];
-        box.innerHTML = rows.map((r, i) => `
-          <div class="d-flex align-items-center gap-3 py-2 border-bottom ${i === rows.length - 1 ? "border-0" : ""}">
-            <span style="width:28px;text-align:center;font-weight:800;">${medals[i] || i + 1}</span>
-            <div class="flex-grow-1">
-              <div class="fw-semibold" style="font-size:0.9rem;">${UI.safeHtml(r.fullName || r.studentName || "Student")}</div>
-              <div class="text-muted" style="font-size:0.75rem;">${UI.safeHtml(r.department || "")}</div>
-            </div>
-            <span class="badge badge-soft">${r.xpPoints ?? r.points ?? 0} XP</span>
-          </div>`).join("");
-      } catch (e) {
-        box.innerHTML = `<div class="empty-state py-3"><i class="bi bi-trophy"></i><p class="mb-0">Leaderboard unavailable.</p></div>`;
-      }
-    }
 
-    async function loadNotifications() {
-      const box = document.getElementById("notification-list");
-      try {
-        const res = await API.get("/notifications");
-        const rows = (res.data && res.data.notifications) || res.data || [];
-        if (!rows.length) {
-          box.innerHTML = `<div class="empty-state py-3"><i class="bi bi-bell-slash"></i><p class="mb-0">No notifications.</p></div>`;
+        // History may be newest-first or oldest-first; normalize by date if possible.
+        const sorted = history.slice().sort((a, b) => {
+          const da = new Date(a.completedAt || a.createdAt || 0).getTime();
+          const db = new Date(b.completedAt || b.createdAt || 0).getTime();
+          return da - db;
+        });
+
+        const current = sorted[sorted.length - 1];
+        const previous = sorted.length > 1 ? sorted[sorted.length - 2] : null;
+
+        const currScore = clampPercent(current.score ?? current.scorePercentage ?? 0) ?? 0;
+        const prevScore = previous ? (clampPercent(previous.score ?? previous.scorePercentage ?? 0) ?? 0) : null;
+
+        document.getElementById("curr-score").textContent = currScore + "%";
+        document.getElementById("curr-bar").style.height = Math.max(6, currScore) + "%";
+
+        if (prevScore === null) {
+          document.getElementById("prev-score").textContent = "-";
+          document.getElementById("prev-bar").style.height = "6%";
+          document.getElementById("improvement-value").textContent = "N/A";
+          document.getElementById("improvement-note").textContent = "Complete one more test to compare.";
           return;
         }
-        box.innerHTML = rows.slice(0, 5).map((n) => `
-          <div class="py-2 border-bottom ${n.read ? "" : "fw-semibold"}">
-            <div style="font-size:0.85rem;">${UI.safeHtml(n.message || n.title || "")}</div>
-            <div class="text-muted" style="font-size:0.72rem;">${n.createdAt ? new Date(n.createdAt).toLocaleString() : ""}</div>
-          </div>`).join("");
+
+        document.getElementById("prev-score").textContent = prevScore + "%";
+        document.getElementById("prev-bar").style.height = Math.max(6, prevScore) + "%";
+
+        let improvement;
+        if (prevScore === 0) {
+          improvement = currScore > 0 ? 100 : 0;
+        } else {
+          improvement = Math.round(((currScore - prevScore) / prevScore) * 100);
+        }
+
+        const sign = improvement > 0 ? "+" : "";
+        const el = document.getElementById("improvement-value");
+        el.textContent = sign + improvement + "%";
+        el.style.color = improvement >= 0 ? "#00b894" : "#e17055";
+        document.getElementById("improvement-note").textContent =
+          improvement >= 0
+            ? `Up by ${Math.abs(currScore - prevScore)} points from your previous test.`
+            : `Down by ${Math.abs(currScore - prevScore)} points from your previous test.`;
       } catch (e) {
-        box.innerHTML = `<div class="empty-state py-3"><i class="bi bi-bell-slash"></i><p class="mb-0">Unavailable.</p></div>`;
+        document.getElementById("improvement-value").textContent = "-";
+        document.getElementById("improvement-note").textContent = "Comparison unavailable.";
       }
     }
 
-    loadStats();
-    loadScoreChart();
-    loadLeaderboard();
-    loadNotifications();
+    loadOverview();
+    loadTestComparison();
   </script>
 </body>
 </html>

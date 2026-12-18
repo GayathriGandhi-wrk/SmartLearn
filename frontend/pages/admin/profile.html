@@ -22,68 +22,121 @@
     const content = document.getElementById("page-content");
 
     content.innerHTML = `
-      <div class="card p-4 mb-3 text-center">
-        <div id="profile-avatar" class="mx-auto mb-3" style="width:96px;height:96px;border-radius:50%;background:var(--gradient);display:grid;place-items:center;color:#fff;font-size:2rem;font-weight:800;">A</div>
-        <h5 class="fw-bold mb-0" id="p-name">-</h5>
-        <div class="text-muted small" id="p-email">-</div>
-        <div class="mt-2" id="p-role"></div>
-        <div class="d-flex justify-content-center gap-3 mt-3">
-          <div><div class="fw-bold" id="p-status">-</div><div class="text-muted small">Account</div></div>
-          <div><div class="fw-bold" id="p-verify">-</div><div class="text-muted small">Verified</div></div>
-        </div>
+      <div id="profile-loading" class="card p-5 text-center">
+        <div class="spinner mx-auto"></div>
+        <p class="text-muted mt-3 mb-0">Loading your profile...</p>
       </div>
 
-      <div class="card p-4">
-        <h6 class="fw-bold mb-3"><i class="bi bi-person-lines-fill me-2"></i>Admin Details</h6>
-        <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label text-muted small mb-0">Full name</label>
-            <div class="fs-5 fw-semibold" id="d-name">-</div>
+      <div id="profile-error" class="card p-5 text-center d-none">
+        <div style="font-size:3rem;color:var(--danger);"><i class="bi bi-exclamation-octagon"></i></div>
+        <p class="text-muted mt-3 mb-3" id="profile-error-text">Could not load your profile.</p>
+        <button class="btn btn-primary btn-sm mx-auto" id="retry-profile">
+          <i class="bi bi-arrow-clockwise me-1"></i>Try again
+        </button>
+      </div>
+
+      <div id="profile-body" class="d-none">
+        <div class="card p-4 mb-3 text-center">
+          <div id="profile-avatar" class="mx-auto mb-3" style="width:96px;height:96px;border-radius:50%;background:var(--gradient);display:grid;place-items:center;color:#fff;font-size:2rem;font-weight:800;overflow:hidden;">U</div>
+          <h5 class="fw-bold mb-0" id="p-name">-</h5>
+          <div class="text-muted small" id="p-email">-</div>
+          <div class="mt-2" id="p-role"></div>
+          <div class="d-flex justify-content-center gap-4 mt-3">
+            <div><div class="fw-bold" id="p-status">-</div><div class="text-muted small">Account</div></div>
+            <div><div class="fw-bold" id="p-verify">-</div><div class="text-muted small">Verified</div></div>
           </div>
-          <div class="col-md-6">
-            <label class="form-label text-muted small mb-0">User ID</label>
-            <div class="fs-5 fw-semibold" id="d-userid">-</div>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label text-muted small mb-0">Email address</label>
-            <div class="fs-5 fw-semibold" id="d-email">-</div>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label text-muted small mb-0">Phone number</label>
-            <div class="fs-5 fw-semibold" id="d-phone">-</div>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label text-muted small mb-0">Role</label>
-            <div class="fs-5 fw-semibold" id="d-role">-</div>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label text-muted small mb-0">Account status</label>
-            <div class="fs-5 fw-semibold" id="d-status">-</div>
-          </div>
+        </div>
+
+        <div class="card p-4">
+          <h6 class="fw-bold mb-3"><i class="bi bi-person-lines-fill me-2"></i><span id="details-title">Account details</span></h6>
+          <div class="row g-3" id="profile-fields"></div>
         </div>
       </div>`;
 
+    // Renders one labelled value in the profile grid. `raw` is only used for
+    // markup we build ourselves (the role badge); everything else is escaped.
+    function field(label, value, raw) {
+      const shown = value === undefined || value === null || value === "" ? "-" : value;
+      return `
+        <div class="col-md-6">
+          <label class="form-label text-muted small mb-0">${UI.safeHtml(label)}</label>
+          <div class="fs-5 fw-semibold">${raw ? shown : UI.safeHtml(shown)}</div>
+        </div>`;
+    }
+
+    function showError(message) {
+      document.getElementById("profile-loading").classList.add("d-none");
+      document.getElementById("profile-body").classList.add("d-none");
+      const box = document.getElementById("profile-error");
+      box.classList.remove("d-none");
+      document.getElementById("profile-error-text").textContent = message;
+    }
+
+    function renderProfile(p) {
+      const isStudent = String(p.role || "").toUpperCase() === "STUDENT";
+      document.getElementById("details-title").textContent = isStudent ? "Student Details" : "Account Details";
+
+      document.getElementById("p-name").textContent = p.fullName || "-";
+      document.getElementById("p-email").textContent = p.email || "";
+      document.getElementById("p-role").innerHTML = UI.roleBadge(p.role || "STUDENT");
+      document.getElementById("p-status").textContent = p.active ? "Active" : "Inactive";
+      document.getElementById("p-verify").textContent = p.verified ? "Yes" : "No";
+
+      const avatar = document.getElementById("profile-avatar");
+      avatar.textContent = UI.initials(p.fullName);
+      if (p.profileImage) {
+        const img = document.createElement("img");
+        img.src = p.profileImage;
+        img.alt = p.fullName || "Profile photo";
+        img.style.width = "100%";
+        img.style.height = "100%";
+        img.style.objectFit = "cover";
+        img.onerror = () => { avatar.textContent = UI.initials(p.fullName); };
+        avatar.innerHTML = "";
+        avatar.appendChild(img);
+      }
+
+      const fields = [
+        field("Full name", p.fullName),
+        field("User ID", p.userId),
+        field("Email address", p.email),
+        field("Phone number", p.phone),
+        field("Role", UI.roleBadge(p.role || "STUDENT"), true),
+        field("Account status", p.active ? "Active" : "Inactive"),
+      ];
+      if (isStudent) {
+        fields.push(
+          field("Student ID", p.studentId),
+          field("Student code", p.studentCode),
+          field("Department", p.department),
+          field("Semester", p.semester),
+          field("CGPA", p.cgpa),
+          field("Email verified", p.verified ? "Yes" : "No")
+        );
+      }
+
+      document.getElementById("profile-fields").innerHTML = fields.join("");
+      document.getElementById("profile-loading").classList.add("d-none");
+      document.getElementById("profile-error").classList.add("d-none");
+      document.getElementById("profile-body").classList.remove("d-none");
+    }
+
     async function loadProfile() {
+      document.getElementById("profile-loading").classList.remove("d-none");
+      document.getElementById("profile-error").classList.add("d-none");
+      document.getElementById("profile-body").classList.add("d-none");
       try {
         const res = await API.get("/auth/me");
-        const p = res.data || {};
-        document.getElementById("p-name").textContent = p.fullName || "-";
-        document.getElementById("p-email").textContent = p.email || "";
-        document.getElementById("d-name").textContent = p.fullName || "-";
-        document.getElementById("d-userid").textContent = p.userId ?? "-";
-        document.getElementById("d-email").textContent = p.email || "-";
-        document.getElementById("d-phone").textContent = p.phone || "-";
-        document.getElementById("d-role").textContent = p.role || "-";
-        document.getElementById("p-status").textContent = p.active ? "Active" : "Inactive";
-        document.getElementById("d-status").textContent = p.active ? "Active" : "Inactive";
-        document.getElementById("p-verify").textContent = p.verified ? "Yes" : "No";
-        document.getElementById("p-role").innerHTML =
-          `<span class="badge ${p.role === "ADMIN" ? "badge-soft-orange" : "badge-soft-primary"}">${UI.safeHtml(p.role || "ADMIN")}</span>`;
-        if (p.fullName) document.getElementById("profile-avatar").textContent = UI.initials(p.fullName);
+        renderProfile(res.data || {});
       } catch (e) {
-        UI.showToast("Failed to load profile: " + e.message, "danger");
+        const message = e && e.status === 401
+          ? "Your session has expired. Please log in again."
+          : (e && e.message) || "Could not load your profile.";
+        showError(message);
       }
     }
+
+    document.getElementById("retry-profile").addEventListener("click", loadProfile);
 
     loadProfile();
   </script>

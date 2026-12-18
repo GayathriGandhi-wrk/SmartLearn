@@ -54,6 +54,21 @@ public interface AiServiceClient {
                                           String concept, String sourceContent);
 
     /**
+     * Writes one multiple-choice question for each distinct 30s/60s clip of a
+     * video the student has already watched. Each returned question carries the
+     * clip's URL and start/end seconds, so the adaptive test can play exactly
+     * the part of the lesson the question is about.
+     *
+     * @param videos the watched videos for this topic, each a map with
+     *               {@code url}, {@code title} and {@code watched_seconds}
+     * @return a map carrying {@code available}, {@code questions} and
+     *         {@code provider}. Never null.
+     */
+    Map<String, Object> generateVideoQuestions(String topic, String subject, String difficulty,
+                                               int count, java.util.List<String> avoid,
+                                               java.util.List<Map<String, Object>> videos);
+
+    /**
      * Reads the text of a learning resource so questions can be written from it.
      *
      * <p>For a video {@code maxSeconds} trims the captions to the position the

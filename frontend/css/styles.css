@@ -279,8 +279,141 @@ a:hover { color: var(--primary-dark); }
 .video-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .video-thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: var(--bg); }
 
+/* ============ Video Quest (adaptive test, first five questions) ============ */
+.video-quest {
+  position: relative;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  border-radius: 14px;
+  padding: 0.8rem;
+  margin-bottom: 1.1rem;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(6, 182, 212, 0.16), transparent 45%),
+    radial-gradient(circle at 0% 100%, rgba(139, 92, 246, 0.14), transparent 45%),
+    var(--bg);
+  animation: fadeUp 0.3s ease;
+}
+.video-quest-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.55rem;
+}
+.video-quest-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: linear-gradient(135deg, #8b5cf6, #06b6d4);
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.35);
+}
+.video-quest-xp {
+  margin-left: auto;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: rgba(139, 92, 246, 0.12);
+  border-radius: 999px;
+  padding: 0.2rem 0.5rem;
+}
+.video-quest-dots { display: flex; gap: 0.3rem; }
+.vq-dot {
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+}
+.vq-dot.active {
+  color: var(--primary);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.16);
+  transform: scale(1.08);
+}
+.vq-dot.done {
+  color: #fff;
+  background: var(--gradient);
+  border-color: transparent;
+}
+.video-quest-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.video-quest-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text);
+}
+.video-quest-player {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #000;
+}
+/* mountPlayer adds .learn-frame-wrap, whose 320px minimum is too tall here. */
+.video-quest-player.learn-frame-wrap {
+  min-height: 0;
+  border: none;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.video-quest-player .learn-frame { min-height: 0; height: 100%; }
+.video-quest-bar {
+  height: 6px;
+  margin-top: 0.55rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--border);
+}
+.video-quest-bar > div {
+  width: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8b5cf6, #06b6d4);
+  transition: width 0.2s linear;
+}
+.video-quest-hint { font-size: 0.75rem; color: var(--text-muted); }
+.video-quest.clip-complete {
+  border-color: rgba(6, 182, 212, 0.65);
+  box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.12);
+}
+.video-quest.clip-complete .video-quest-badge { animation: vqPulse 0.55s ease; }
+#question-card.video-quest-active { border-color: rgba(139, 92, 246, 0.4); }
+
+@keyframes vqPulse {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
 @media (max-width: 576px) {
   .learn-frame-wrap { min-height: 220px; }
+  .video-quest-xp { display: none; }
 }
 
 /* ============ Website lesson (W3Schools-style) ============ */

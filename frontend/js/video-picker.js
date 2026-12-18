@@ -88,9 +88,20 @@ const embedUrl = (videoId) =>
 
   /**
    * Mounts a scriptable YouTube player into `host`.
-   * opts: { onReady(), onProgress({watchedSeconds, durationSeconds}), onEnded() }
-   * Returns an object with a `position()` accessor, or null when the video ID
-   * is not playable.
+   *
+   * opts: {
+   *   onReady(), onProgress({watchedSeconds, durationSeconds}), onEnded(),
+   *   startSeconds, endSeconds, autoplay,
+   *   onTick({currentTime, durationSeconds, startSeconds, endSeconds, progress, clipEnded}),
+   *   onClipEnd()
+   * }
+   *
+   * When endSeconds is set the player behaves as a clip: it starts at
+   * startSeconds, pauses at endSeconds, and cannot be scrubbed outside the
+   * window. That is what the adaptive test's video questions use.
+   *
+   * Returns an object with `position()`, `replay()` and `stop()`, or null when
+   * the video ID is not playable.
    */
   function mountPlayer(host, video, opts) {
     const o = opts || {};
@@ -107,9 +118,26 @@ const embedUrl = (videoId) =>
     const target = host.firstElementChild;
 
     const number = (n) => { const v = Number(n); return Number.isFinite(v) ? v : 0; };
+    const clipStart = o.startSeconds != null ? Math.max(0, number(o.startSeconds)) : 0;
+    const clipEnd = o.endSeconds != null ? Math.max(clipStart, number(o.endSeconds)) : 0;
+    const clipMode = clipEnd > clipStart;
     let player = null;
     let pollTimer = null;
+    let tickTimer = null;
     let maxWatched = 0;
+    let clipDone = false;
+    let ready = false;
+
+    const clipState = (current, duration) => ({
+      currentTime: current,
+      durationSeconds: duration,
+      startSeconds: clipStart,
+      endSeconds: clipEnd,
+      progress: clipMode
+        ? Math.max(0, Math.min(1, (current - clipStart) / Math.max(1, clipEnd - clipStart)))
+        : 0,
+      clipEnded: clipDone,
+    });
 
     const sample = () => {
       if (!player || typeof player.getCurrentTime !== "function") return;
@@ -121,32 +149,89 @@ const embedUrl = (videoId) =>
     const stopPoll = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } sample(); };
     const startPoll = () => { if (!pollTimer) pollTimer = setInterval(sample, 5000); };
 
+    const endClip = () => {
+      if (clipDone) return;
+      clipDone = true;
+      try { if (player && typeof player.pauseVideo === "function") player.pauseVideo(); } catch (e) { /* player may be gone */ }
+      const duration = player && typeof player.getDuration === "function" ? number(player.getDuration()) : 0;
+      if (o.onTick) o.onTick(clipState(clipEnd, duration));
+      if (o.onClipEnd) o.onClipEnd();
+    };
+
+    const tick = () => {
+      if (!ready || !player || typeof player.getCurrentTime !== "function") return;
+      const current = number(player.getCurrentTime());
+      const duration = number(player.getDuration());
+      if (current > maxWatched) maxWatched = current;
+      if (clipMode) {
+        // A rewind before the clip starts is pulled back to the opening frame;
+        // playback that runs past the end is stopped at the end. Together this
+        // keeps the question tied to exactly the promised 30s/60s.
+        if (clipDone && current < clipStart + 0.5) clipDone = false;
+        if (!clipDone && current < clipStart - 1.5) {
+          player.seekTo(clipStart, true);
+        } else if (!clipDone && current >= clipEnd - 0.15) {
+          endClip();
+        } else if (clipDone && current > clipEnd + 0.35) {
+          player.pauseVideo();
+          player.seekTo(clipEnd, true);
+        }
+      }
+      if (o.onTick) o.onTick(clipState(current, duration));
+    };
+    const startTick = () => { if (clipMode && !tickTimer) tickTimer = setInterval(tick, 250); };
+    const stopTick = () => { if (tickTimer) { clearInterval(tickTimer); tickTimer = null; } };
+
     loadYtApi().then((YT) => {
       player = new YT.Player(target, {
         videoId: videoId,
         width: "100%",
         height: "100%",
-        playerVars: { rel: 0, modestbranding: 1, origin: window.location.origin },
+        playerVars: {
+          rel: 0,
+          modestbranding: 1,
+          playsinline: 1,
+          origin: window.location.origin,
+          autoplay: o.autoplay ? 1 : 0,
+          ...(clipMode && clipStart > 0 ? { start: Math.floor(clipStart) } : {}),
+        },
         events: {
           onReady: () => {
+            ready = true;
             // The API replaces our div with its own iframe, which does not carry
             // our classes, so stretch it to fill the aspect-ratio wrapper.
             const frame = host.querySelector("iframe");
             if (frame) { frame.style.width = "100%"; frame.style.height = "100%"; frame.style.border = "0"; frame.style.display = "block"; }
+            if (clipMode && clipStart > 0) {
+              try { player.seekTo(clipStart, true); } catch (e) { /* not ready */ }
+            }
+            if (o.autoplay) {
+              try { player.playVideo(); } catch (e) { /* browser will show its own play button */ }
+            }
+            startTick();
             if (o.onReady) o.onReady();
           },
           onStateChange: (event) => {
             if (event.data === YT.PlayerState.PLAYING) {
               startPoll();
+              startTick();
+              if (clipMode && clipDone) {
+                const current = number(player.getCurrentTime());
+                if (current < clipStart + 0.5) clipDone = false;
+              }
             } else if (event.data === YT.PlayerState.PAUSED) {
               stopPoll();
             } else if (event.data === YT.PlayerState.ENDED) {
               stopPoll();
-              const duration = number(player.getDuration());
-              const watched = duration > 0 ? duration : maxWatched;
-              maxWatched = Math.max(maxWatched, watched);
-              if (o.onProgress) o.onProgress({ watchedSeconds: Math.floor(maxWatched), durationSeconds: Math.floor(duration) });
-              if (o.onEnded) o.onEnded();
+              if (clipMode) {
+                endClip();
+              } else {
+                const duration = number(player.getDuration());
+                const watched = duration > 0 ? duration : maxWatched;
+                maxWatched = Math.max(maxWatched, watched);
+                if (o.onProgress) o.onProgress({ watchedSeconds: Math.floor(maxWatched), durationSeconds: Math.floor(duration) });
+                if (o.onEnded) o.onEnded();
+              }
             }
           },
         },
@@ -159,9 +244,22 @@ const embedUrl = (videoId) =>
     return {
       position() {
         const duration = player && typeof player.getDuration === "function" ? number(player.getDuration()) : 0;
-        return { watchedSeconds: Math.floor(maxWatched), durationSeconds: Math.floor(duration) };
+        const current = player && typeof player.getCurrentTime === "function" ? number(player.getCurrentTime()) : maxWatched;
+        return { watchedSeconds: Math.floor(Math.max(maxWatched, current)), durationSeconds: Math.floor(duration) };
       },
-      stop() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } },
+      replay() {
+        if (!player || typeof player.seekTo !== "function") return;
+        clipDone = false;
+        try {
+          player.seekTo(clipStart, true);
+          if (typeof player.playVideo === "function") player.playVideo();
+        } catch (e) { /* player may be gone */ }
+      },
+      stop() {
+        stopPoll();
+        stopTick();
+        try { if (player && typeof player.pauseVideo === "function") player.pauseVideo(); } catch (e) { /* player may be gone */ }
+      },
     };
   }
 

@@ -30,7 +30,12 @@ public class TestDto {
             Question.Difficulty difficulty,
             BigDecimal marks,
             Integer timeTakenSec,
-            String questionType
+            String questionType,
+            String videoUrl,
+            String videoTitle,
+            Integer videoStartSeconds,
+            Integer videoEndSeconds,
+            Integer videoClipSeconds
     ) {}
 
     public record ActiveTestResponse(

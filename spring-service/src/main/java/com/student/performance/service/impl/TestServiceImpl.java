@@ -150,6 +150,59 @@ public class TestServiceImpl implements TestService {
     }
 
     @Override
+    @Transactional
+    public TestDto.ActiveTestResponse retest(Long testId, Long studentId) {
+        Test original = testRepository.findById(testId)
+                .orElseThrow(() -> new ResourceNotFoundException("Test not found: " + testId));
+        if (!original.getStudent().getStudentId().equals(studentId)) {
+            throw new BadRequestException("This test does not belong to the current student");
+        }
+        if (original.getStatus() != Test.Status.COMPLETED) {
+            throw new BadRequestException("Only completed tests can be re-tested");
+        }
+
+        List<TestQuestion> originalQuestions = testQuestionRepository.findByTestOrderByOrderNoAsc(original);
+        if (originalQuestions.isEmpty()) {
+            throw new BadRequestException("No questions found for this test");
+        }
+
+        Student student = original.getStudent();
+
+        // Cancel any in-progress test
+        testRepository.findFirstByStudentAndStatusOrderByCreatedAtDesc(student, Test.Status.IN_PROGRESS)
+                .ifPresent(t -> {
+                    t.setStatus(Test.Status.CANCELLED);
+                    testRepository.save(t);
+                });
+
+        Test test = new Test();
+        test.setStudent(student);
+        test.setTestType(original.getTestType() == null ? "ADAPTIVE" : original.getTestType());
+        String baseTitle = original.getTitle() == null || original.getTitle().isBlank() ? "Test" : original.getTitle().trim();
+        test.setTitle(baseTitle + " (Re-test)");
+        test.setDifficultyLevel(original.getDifficultyLevel());
+        test.setTotalQuestions(originalQuestions.size());
+        test.setTotalMarks(original.getTotalMarks());
+        int duration = original.getDurationMinutes() > 0 ? original.getDurationMinutes() : DEFAULT_DURATION;
+        test.setDurationMinutes(duration);
+        test.setStatus(Test.Status.IN_PROGRESS);
+        test.setStartedAt(LocalDateTime.now());
+        test = testRepository.save(test);
+
+        int order = 1;
+        for (TestQuestion oq : originalQuestions) {
+            TestQuestion tq = new TestQuestion();
+            tq.setTest(test);
+            tq.setQuestion(oq.getQuestion());
+            tq.setOrderNo(order++);
+            tq.setAnswered(false);
+            testQuestionRepository.save(tq);
+        }
+
+        return buildActiveTest(test);
+    }
+
+    @Override
     public TestDto.ActiveTestResponse getActiveTest(Long studentId) {
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found: " + studentId));
@@ -429,6 +482,9 @@ public class TestServiceImpl implements TestService {
                     ? questionRepository.findRandomByTopic(topicId)
                     : questionRepository.findRandomByTopicAndDifficulty(topicId, difficulty);
             for (Question q : pool) {
+                // Video-quest questions belong to a clip this student was
+                // shown in a learned check, not to a hand-configured test.
+                if (q.getVideoUrl() != null) continue;
                 if (!used.add(q.getQuestionId())) continue;
                 selected.add(q);
                 break;
@@ -454,7 +510,7 @@ public class TestServiceImpl implements TestService {
             }
             for (Question q : pool) {
                 if (selected.size() >= count) break;
-                if (used.add(q.getQuestionId())) {
+                if (q.getVideoUrl() == null && used.add(q.getQuestionId())) {
                     selected.add(q);
                 }
             }
@@ -468,7 +524,8 @@ public class TestServiceImpl implements TestService {
             boolean matchesSubject = subject == null
                     || (q.getTopic() != null && subject.getSubjectId().equals(q.getTopic().getSubject().getSubjectId()));
             boolean matchesDifficulty = difficulty == null || q.getDifficulty() == difficulty;
-            if (q.isActive() && matchesTopic && matchesSubject && matchesDifficulty && used.add(q.getQuestionId())) {
+            if (q.isActive() && q.getVideoUrl() == null && matchesTopic && matchesSubject
+                    && matchesDifficulty && used.add(q.getQuestionId())) {
                 selected.add(q);
             }
         }
@@ -521,7 +578,11 @@ public class TestServiceImpl implements TestService {
                         tq.getQuestion().getOptionB(), tq.getQuestion().getOptionC(),
                         tq.getQuestion().getOptionD(), tq.getQuestion().getDifficulty(),
                         tq.getQuestion().getMarks(), tq.getTimeTakenSec(),
-                        tq.getQuestion().getQuestionType()))
+                        tq.getQuestion().getQuestionType(),
+                        tq.getQuestion().getVideoUrl(), tq.getQuestion().getVideoTitle(),
+                        tq.getQuestion().getVideoStartSeconds(),
+                        tq.getQuestion().getVideoEndSeconds(),
+                        tq.getQuestion().getVideoClipSeconds()))
                 .collect(Collectors.toList());
         LocalDateTime deadline = test.getStartedAt() == null ? LocalDateTime.now()
                 : test.getStartedAt().plusMinutes(test.getDurationMinutes());

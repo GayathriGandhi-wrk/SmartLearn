@@ -70,14 +70,8 @@ public class LessonServiceImpl implements LessonService {
         }
 
         if (response == null || Boolean.FALSE.equals(response.get("available"))) {
-            String message = text(response == null ? null : response.get("message"));
-            if (message.isEmpty()) {
-                message = "The lesson could not be generated right now. Please try again.";
-            }
-            return new LessonDto.LessonResponse(
-                    topicId, topic.getTopicName(), subjectName,
-                    topic.getTopicName() + " - Tutorial", "",
-                    List.of(), List.of(), "unavailable", false, message);
+            log.info("AI lesson unavailable for topic {}; using built-in fallback content", topicId);
+            return fallbackLesson(topicId, topic.getTopicName(), subjectName, difficulty, topic.getDescription());
         }
 
         List<LessonDto.Section> sections = sections(response.get("sections"));
@@ -101,6 +95,94 @@ public class LessonServiceImpl implements LessonService {
                 questions,
                 provider,
                 AI_PROVIDERS.contains(provider.toLowerCase(Locale.ROOT)),
+                null);
+    }
+
+    private LessonDto.LessonResponse fallbackLesson(Long topicId, String topicName, String subjectName,
+                                                    String difficulty, String description) {
+        String subject = (subjectName == null || subjectName.isBlank()) ? "this subject" : subjectName;
+        String described = (description == null || description.isBlank()) ? "" : " " + description.trim();
+        String levelNote = switch (difficulty == null ? "BEGINNER" : difficulty.toUpperCase(Locale.ROOT)) {
+            case "INTERMEDIATE" -> "You should already know the basics; focus on how the pieces fit together.";
+            case "ADVANCED" -> "Expect to reason about edge cases and trade-offs.";
+            default -> "If you are new to it, take it one step at a time.";
+        };
+
+        List<LessonDto.Section> sections = List.of(
+                new LessonDto.Section(
+                        "What is " + topicName + "?",
+                        topicName + " is a core idea in " + subject + "." + described
+                                + " In simple terms, it is the part of the subject that deals with "
+                                + topicName.toLowerCase(Locale.ROOT) + " and how it is applied in practice.",
+                        "", ""),
+                new LessonDto.Section(
+                        "Why does " + topicName + " matter?",
+                        "Later topics in " + subject + " build on " + topicName
+                                + ", so getting comfortable with it now makes everything that follows easier. "
+                                + "It also comes up in exams and in real problems.",
+                        "", ""),
+                new LessonDto.Section(
+                        "Key points to remember",
+                        "Learn the definition of " + topicName + " first, then the steps or rules that make it work. "
+                                + "Keep the purpose in mind: knowing why a step is taken is what lets you apply it to a new problem "
+                                + "instead of repeating an example.",
+                        "", levelNote),
+                new LessonDto.Section(
+                        "A simple example",
+                        "Start with the smallest example of " + topicName + " you can find. "
+                                + "Work through it slowly, then change one thing and predict what happens. "
+                                + "Comparing the two runs is the fastest way to see how " + topicName + " behaves.",
+                        "", "Try the practice questions below to check your understanding."),
+                new LessonDto.Section(
+                        "Common mistakes",
+                        "The most common mistakes are skipping the basics of " + topicName
+                                + " to get to the interesting parts, and memorising steps without understanding why they are needed. "
+                                + "Slow down on the definition and the first example before moving on.",
+                        "", ""),
+                new LessonDto.Section(
+                        "Summary",
+                        topicName + " is a foundational part of " + subject + ". Know what it is, why it matters and how to apply it "
+                                + "to a simple example, then practise until the steps feel natural.",
+                        "", "")
+        );
+
+        List<LessonDto.PracticeQuestion> questions = List.of(
+                new LessonDto.PracticeQuestion(
+                        "What is the main goal when learning " + topicName + "?",
+                        "To memorise every detail without understanding it",
+                        "To understand what it is and how to apply it",
+                        "To skip the basics and go straight to advanced topics",
+                        "To avoid practising examples",
+                        "B",
+                        "Understanding the idea and how to apply it is what makes the topic useful."),
+                new LessonDto.PracticeQuestion(
+                        "Which approach helps most when studying " + topicName + "?",
+                        "Work through a small example and then try a variation",
+                        "Read the definition once and move on",
+                        "Only memorise the final answer",
+                        "Skip practice questions",
+                        "A",
+                        "A small example and a variation show how the concept actually behaves."),
+                new LessonDto.PracticeQuestion(
+                        "Why is " + topicName + " important in " + subject + "?",
+                        "It is unrelated to other topics",
+                        "It only matters for one question type",
+                        "It provides a foundation that later topics build on",
+                        "It can be ignored after the first lesson",
+                        "C",
+                        "Foundational topics support the more advanced material that comes later.")
+        );
+
+        return new LessonDto.LessonResponse(
+                topicId,
+                topicName,
+                subject,
+                topicName + " - Tutorial",
+                "A short, beginner-friendly introduction to " + topicName + " in " + subject + ".",
+                sections,
+                questions,
+                "offline",
+                false,
                 null);
     }
 

@@ -32,6 +32,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -83,6 +84,12 @@ public class TopicResourceServiceImpl implements TopicResourceService {
     private static final Logger log = LoggerFactory.getLogger(TopicResourceServiceImpl.class);
     private static final int MAX_COUNT = 20;
     private static final int MAX_AI_ATTEMPTS = 3;
+    /** The opening questions of a learned check are answered from a short clip. */
+    private static final int VIDEO_QUESTION_COUNT = 5;
+    /** A clip needs at least this much of the video to have been watched. */
+    private static final int MIN_VIDEO_WATCHED_SECONDS = 30;
+    /** Caption reads are slow, so only the most recently watched videos are used. */
+    private static final int MAX_VIDEO_SOURCES = 3;
     /** Marks a test the student did not configure by hand, but earned by learning. */
     private static final String LEARNED_TEST_TYPE = "LEARNED";
     /** Every learned check is the same size and length, whatever the topic. */
@@ -491,6 +498,54 @@ public class TopicResourceServiceImpl implements TopicResourceService {
             topicTexts.add(normalise(existing.getQuestionText()));
         }
 
+        // 0) Video quests. The opening questions of a learned check are
+        //    answered from a 30s/60s clip of a video this student has already
+        //    watched in this topic. They are generated first so they keep the
+        //    first slots, and the rest of the test is built around them.
+        int videoTarget = Math.min(VIDEO_QUESTION_COUNT, count);
+        if (videoTarget > 0) {
+            List<ResourceView> videoViews = videoViewsFor(student, topic, view);
+            if (!videoViews.isEmpty()) {
+                List<Map<String, Object>> videos = new ArrayList<>();
+                for (ResourceView videoView : videoViews) {
+                    Map<String, Object> video = new HashMap<>();
+                    video.put("url", videoView.getResourceUrl());
+                    video.put("title", videoView.getResourceTitle());
+                    video.put("watched_seconds", videoView.getWatchedSeconds());
+                    videos.add(video);
+                }
+                Map<String, Object> videoResponse = aiServiceClient.generateVideoQuestions(
+                        topic.getTopicName(), subjectName, difficulty.name(), videoTarget,
+                        servedTexts, videos);
+                for (Object row : rowsOf(videoResponse)) {
+                    if (served.size() >= videoTarget) {
+                        break;
+                    }
+                    Question q = toVideoQuestion(row, topic, difficulty, resourceTitle);
+                    if (q == null || !isFourOptionMcq(q)) {
+                        continue;
+                    }
+                    String normalised = normalise(q.getQuestionText());
+                    if (blocked.contains(normalised) || topicTexts.contains(normalised)) {
+                        continue;
+                    }
+                    // The same clip can be watched by every student in the
+                    // topic, so its hash includes the student. The global
+                    // existsByContentHash check would let the first student
+                    // consume the question for everybody else.
+                    q.setContentHash(hash(student.getStudentId() + "|video|"
+                            + q.getVideoUrl() + "|" + q.getVideoStartSeconds() + "|"
+                            + q.getQuestionText()));
+                    Question saved = questionRepository.save(q);
+                    topicTexts.add(normalised);
+                    blocked.add(normalised);
+                    served.add(saved);
+                    pickedIds.add(saved.getQuestionId());
+                    servedTexts.add(q.getQuestionText());
+                }
+            }
+        }
+
         // 1) Ask the AI service. It sometimes echoes the avoid list back at us, so
         //    retry with the updated avoid list before giving up on the AI.
         Map<String, Object> response = null;
@@ -765,7 +820,10 @@ public class TopicResourceServiceImpl implements TopicResourceService {
     /** A bank question this batch may still use: right shape, unused and not blocked. */
     private static boolean canUse(Question q, Set<Long> pickedIds, Set<Long> servedIds,
                                   Set<String> blocked) {
-        if (!isFourOptionMcq(q) || q.getQuestionId() == null) {
+        if (!isFourOptionMcq(q) || q.getQuestionId() == null || q.getVideoUrl() != null) {
+            // A video question is only valid together with the clip it was
+            // written from, which the video step supplies. Never pull one out
+            // of the bank as an ordinary top-up.
             return false;
         }
         if (pickedIds.contains(q.getQuestionId()) || servedIds.contains(q.getQuestionId())) {
@@ -1074,6 +1132,165 @@ public class TopicResourceServiceImpl implements TopicResourceService {
         q.setSource(Question.Source.AI);
         q.setSourceResource(truncate(resourceTitle, 255));
         return q;
+    }
+
+    /**
+     * The videos this student has actually played in the topic, most recently
+     * watched first. The resource the student just came from is put at the
+     * front so its clips are used even when older videos are longer.
+     */
+    private List<ResourceView> videoViewsFor(Student student, Topic topic, ResourceView preferred) {
+        List<ResourceView> views = resourceViewRepository
+                .findByStudentAndTopicOrderByLastViewedAtDesc(student, topic);
+        List<ResourceView> out = new ArrayList<>();
+        if (isVideoSource(preferred)) {
+            out.add(preferred);
+        }
+        for (ResourceView candidate : views) {
+            if (out.size() >= MAX_VIDEO_SOURCES) {
+                break;
+            }
+            if (candidate == preferred || out.contains(candidate) || !isVideoSource(candidate)) {
+                continue;
+            }
+            out.add(candidate);
+        }
+        return out;
+    }
+
+    private static boolean isVideoSource(ResourceView view) {
+        return view != null
+                && view.getResourceType() == ResourceView.ResourceType.VIDEO
+                && view.getWatchedSeconds() != null
+                && view.getWatchedSeconds() >= MIN_VIDEO_WATCHED_SECONDS
+                && youtubeVideoId(view.getResourceUrl()) != null;
+    }
+
+    /**
+     * Validates one clip question from the AI service and maps it onto our
+     * entity. Returns null for anything that is not a four-option MCQ tied to a
+     * real 30s or 60s YouTube clip.
+     */
+    private Question toVideoQuestion(Object row, Topic topic,
+                                     Question.Difficulty fallbackDifficulty,
+                                     String resourceTitle) {
+        if (!(row instanceof Map<?, ?> map)) {
+            return null;
+        }
+        String videoUrl = text(map.get("video_url"));
+        if (youtubeVideoId(videoUrl) == null) {
+            return null;
+        }
+        Integer start = asInt(map.get("start_seconds"));
+        Integer end = asInt(map.get("end_seconds"));
+        Integer clipSeconds = asInt(map.get("clip_seconds"));
+        if (start == null || start < 0 || end == null || end <= start) {
+            return null;
+        }
+        if (clipSeconds == null) {
+            clipSeconds = end - start;
+        }
+        if ((clipSeconds != 30 && clipSeconds != 60) || end - start != clipSeconds) {
+            return null;
+        }
+
+        String questionText = text(map.get("question_text"));
+        String a = text(map.get("option_a"));
+        String b = text(map.get("option_b"));
+        String c = text(map.get("option_c"));
+        String d = text(map.get("option_d"));
+        String answer = text(map.get("correct_answer")).toUpperCase(Locale.ROOT);
+        if (questionText.isEmpty() || a.isEmpty() || b.isEmpty() || c.isEmpty() || d.isEmpty()) {
+            return null;
+        }
+        if (new HashSet<>(List.of(a, b, c, d)).size() != 4) {
+            return null;
+        }
+        Question.Answer correct;
+        try {
+            correct = Question.Answer.valueOf(answer);
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            return null;
+        }
+
+        String title = text(map.get("video_title"));
+        if (title.isEmpty()) {
+            title = resourceTitle == null ? "" : resourceTitle;
+        }
+        Question.Difficulty difficulty = parseDifficulty(text(map.get("difficulty")));
+        Question q = new Question();
+        q.setTopic(topic);
+        q.setQuestionText(truncate(questionText, 2000));
+        q.setOptionA(truncate(a, 500));
+        q.setOptionB(truncate(b, 500));
+        q.setOptionC(truncate(c, 500));
+        q.setOptionD(truncate(d, 500));
+        q.setCorrectAnswer(correct);
+        q.setExplanation(truncate(text(map.get("explanation")), 2000));
+        q.setDifficulty(difficulty == null ? fallbackDifficulty : difficulty);
+        q.setMarks(marksFor(q.getDifficulty()));
+        q.setQuestionType("MCQ");
+        q.setActive(true);
+        q.setSource(Question.Source.AI);
+        q.setSourceResource(truncate(title, 255));
+        q.setVideoUrl(truncate(videoUrl, 500));
+        q.setVideoTitle(truncate(title, 255));
+        q.setVideoStartSeconds(start);
+        q.setVideoEndSeconds(end);
+        q.setVideoClipSeconds(clipSeconds);
+        return q;
+    }
+
+    /** The 11-character id of a specific YouTube video, or null for anything else. */
+    static String youtubeVideoId(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(url.trim());
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            if (host.startsWith("www.")) {
+                host = host.substring(4);
+            } else if (host.startsWith("m.")) {
+                host = host.substring(2);
+            }
+            String candidate = "";
+            if ("youtu.be".equals(host)) {
+                String path = uri.getPath();
+                if (path != null) {
+                    for (String part : path.split("/")) {
+                        if (!part.isBlank()) {
+                            candidate = part;
+                            break;
+                        }
+                    }
+                }
+            } else if ("youtube.com".equals(host)) {
+                String query = uri.getQuery();
+                if (query != null) {
+                    for (String pair : query.split("&")) {
+                        if (pair.startsWith("v=")) {
+                            candidate = pair.substring(2);
+                            break;
+                        }
+                    }
+                }
+                if (candidate.isEmpty()) {
+                    String path = uri.getPath();
+                    String[] parts = path == null ? new String[0] : path.split("/");
+                    for (int i = 0; i + 1 < parts.length; i++) {
+                        if ("shorts".equals(parts[i]) || "embed".equals(parts[i])
+                                || "live".equals(parts[i]) || "v".equals(parts[i])) {
+                            candidate = parts[i + 1];
+                            break;
+                        }
+                    }
+                }
+            }
+            return candidate.matches("[A-Za-z0-9_-]{11}") ? candidate : null;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     private BigDecimal marksFor(Question.Difficulty difficulty) {

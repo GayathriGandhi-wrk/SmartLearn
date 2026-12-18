@@ -8,6 +8,8 @@ public interface TestService {
 
     TestDto.ActiveTestResponse startTest(Long studentId, TestDto.StartTestRequest request);
 
+    TestDto.ActiveTestResponse retest(Long testId, Long studentId);
+
     TestDto.ActiveTestResponse getActiveTest(Long studentId);
 
     TestDto.TestResultDto submitTest(Long testId, Long studentId, TestDto.SubmitTestRequest request);

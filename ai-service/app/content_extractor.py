@@ -270,6 +270,24 @@ class ContentExtractorService:
         return self._from_page(target)
 
     # ------------------------------------------------------------------ #
+    def cues(self, url: str) -> list:
+        """
+        The captions of one specific video as ``(start, duration, text)`` tuples.
+
+        The video-quest generator needs the individual caption lines rather than
+        one joined transcript, because every question is tied to a different
+        short window of the video. Returns an empty list for anything that is
+        not a specific, readable YouTube video.
+        """
+        target = normalise_url(url)
+        if not target:
+            return []
+        vid = video_id(target)
+        if not vid:
+            return []
+        return self._cues(vid, target)
+
+    # ------------------------------------------------------------------ #
     def _from_video(self, vid: str, url: str, cutoff) -> dict:
         cues = self._cues(vid, url)
         if not cues:

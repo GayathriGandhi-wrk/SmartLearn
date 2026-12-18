@@ -78,6 +78,28 @@ public class Question {
     @Column(name = "source_resource", length = 255)
     private String sourceResource;
 
+    /**
+     * Video-quest metadata. When {@link #videoUrl} is set, the adaptive test
+     * plays the short clip from {@code videoStartSeconds} to
+     * {@code videoEndSeconds} before showing this question, and the question is
+     * answerable from that clip alone. All of these are null for an ordinary
+     * question.
+     */
+    @Column(name = "video_url", length = 500)
+    private String videoUrl;
+
+    @Column(name = "video_title", length = 255)
+    private String videoTitle;
+
+    @Column(name = "video_start_seconds")
+    private Integer videoStartSeconds;
+
+    @Column(name = "video_end_seconds")
+    private Integer videoEndSeconds;
+
+    @Column(name = "video_clip_seconds")
+    private Integer videoClipSeconds;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

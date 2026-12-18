@@ -10,7 +10,6 @@
 </head>
 <body>
   <div id="app"></div>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="/js/theme.js"></script>
   <script src="/js/api-client.js"></script>
   <script src="/js/layout.js"></script>
@@ -18,317 +17,270 @@
     ThemeManager.init();
     if (!API.isAuthenticated()) window.location.href = "/pages/auth/login.html";
 
-    UI.renderShell(UI.roleItems(), "/pages/student/prediction.html", "AI Score Prediction");
+    UI.renderShell(UI.roleItems(), "/pages/student/prediction.html", "Predict My Score");
     const content = document.getElementById("page-content");
 
-    content.innerHTML = `
-      <div class="row g-3">
-        <div class="col-lg-4">
-          <div class="card p-4">
-            <h6 class="fw-bold mb-1"><i class="bi bi-crystal me-2"></i>Predict My Performance</h6>
-            <p class="text-muted small mb-3">Run the ML ensemble to predict your next exam score, grade, confidence and expected range.</p>
-            <button class="btn btn-primary w-100 py-2" id="predict-btn"><i class="bi bi-magic me-2"></i>Run Prediction</button>
+    // ------------------------------------------------------------------ //
+    // This module shows three things and nothing else:
+    //   1. Predict My Score        - the headline number for the next exam
+    //   2. Subject-wise predicted marks
+    //   3. AI Improvement Suggestions
+    // Everything comes from the live prediction APIs, so the numbers move as
+    // the student takes tests. The model output is labelled "Illustrative
+    // prediction only" because it is an estimate, not a guaranteed mark.
+    // ------------------------------------------------------------------ //
+
+    const categoryFor = (score) =>
+      score >= 75 ? { label: "Good Performance", badge: "badge-soft-green" }
+      : score >= 50 ? { label: "Average Performance", badge: "badge-soft-orange" }
+      : { label: "Needs Improvement", badge: "badge-soft-red" };
+
+    function scoreCard(score) {
+      const cat = categoryFor(score);
+      return `
+        <div class="card p-4">
+          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2">
+            <h6 class="fw-bold mb-0"><i class="bi bi-stars me-2"></i>Predict My Score</h6>
+            <span class="badge badge-soft-green"><i class="bi bi-robot me-1"></i>AI Generated</span>
           </div>
-        </div>
-        <div class="col-lg-8">
-          <div id="prediction-result">
-            <div class="card p-5 text-center">
-              <div class="icon" style="font-size:3rem;color:var(--text-muted);"><i class="bi bi-graph-up-arrow"></i></div>
-              <p class="text-muted mb-0 mt-3">Click "Run Prediction" to generate your predicted result.</p>
+          <p class="text-muted small mb-3">Your predicted score for the next examination</p>
+          <div class="d-flex align-items-center gap-3 flex-wrap">
+            <span class="fw-bold" style="font-size:2.75rem;line-height:1;background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">
+              ${score}<span style="font-size:1rem;-webkit-text-fill-color:var(--text-muted);">/100</span>
+            </span>
+            <div>
+              <div class="text-muted" style="font-size:.8rem">Predicted Score</div>
+              <span class="badge ${cat.badge}" style="font-size:.95rem;">${cat.label}</span>
             </div>
           </div>
-        </div>
-      </div>`;
+          <div class="text-muted mt-3" style="font-size:.75rem">
+            <i class="bi bi-info-circle me-1"></i>Illustrative prediction only
+          </div>
+        </div>`;
+    }
 
-    document.getElementById("predict-btn").addEventListener("click", async () => {
-      const box = document.getElementById("prediction-result");
-      box.innerHTML = `<div class="card p-5 text-center"><div class="spinner"></div><p class="text-muted mt-2 mb-0">Running machine learning prediction...</p></div>`;
+    // One row per subject: the average of that subject's predicted topic marks.
+    function subjectMarksCard(topics) {
+      const bySubject = [];
+      (Array.isArray(topics) ? topics : []).forEach((t) => {
+        const name = t.subjectName || "Other";
+        const score = Number(t.score);
+        if (!Number.isFinite(score)) return;
+        const row = bySubject.find((r) => r.name === name);
+        if (row) { row.total += score; row.count += 1; }
+        else bySubject.push({ name, total: score, count: 1 });
+      });
+
+      const rows = bySubject.map((r) => {
+        const mark = Math.round(r.total / r.count);
+        return `
+          <div class="d-flex justify-content-between align-items-center py-2" style="border-bottom:1px dashed rgba(127,127,127,0.25);">
+            <span class="fw-semibold small">${UI.safeHtml(r.name)}</span>
+            <span class="fw-bold">${mark}<span class="text-muted fw-normal">/100</span></span>
+          </div>`;
+      }).join("");
+
+      return `
+        <div class="card p-4 mt-3">
+          <h6 class="fw-bold mb-3"><i class="bi bi-bar-chart me-2"></i>Subject-wise predicted marks</h6>
+          ${rows || `<p class="text-muted mb-0 small">No subject marks yet. Attend a test in My Subjects and your predicted marks will appear here.</p>`}
+        </div>`;
+    }
+
+    // Three short, actionable lines: the weakest subject first, then the
+    // weakest topics. Everything is derived from weakSubjects, knowledgeGaps
+    // and the weak topic predictions, so the advice follows the real data.
+    function suggestionsCard(p, topicData, topics) {
+      const suggestions = [];
+      const add = (text) => { if (text && !suggestions.includes(text)) suggestions.push(text); };
+
+      const weakSubjects = [...((p && p.weakSubjects) || [])]
+        .sort((a, b) => Number(a.priorityRank ?? 99) - Number(b.priorityRank ?? 99));
+      if (weakSubjects[0] && weakSubjects[0].subjectName) {
+        add(`Focus more on ${weakSubjects[0].subjectName}.`);
+      }
+
+      const gaps = (Array.isArray(p && p.knowledgeGaps) ? p.knowledgeGaps : []).map((g) => g.topicName);
+      const weakTopics = ((topicData && topicData.weakTopics) || []).map((t) => t.topicName);
+      const pool = [...gaps, ...weakTopics].filter((n, i, all) => n && all.indexOf(n) === i);
+      pool.slice(0, 2).forEach((name, i) => {
+        add(i % 2 === 0 ? `Practice ${name} questions.` : `Revise ${name} fundamentals.`);
+      });
+
+      // Still short of three lines: fall back to the subjects with the lowest
+      // predicted marks so the student always gets useful direction.
+      if (suggestions.length < 3) {
+        const bySubject = {};
+        (Array.isArray(topics) ? topics : []).forEach((t) => {
+          if (!t.subjectName || !Number.isFinite(Number(t.score))) return;
+          (bySubject[t.subjectName] = bySubject[t.subjectName] || []).push(Number(t.score));
+        });
+        Object.entries(bySubject)
+          .map(([name, scores]) => ({ name, avg: scores.reduce((s, v) => s + v, 0) / scores.length }))
+          .sort((a, b) => a.avg - b.avg)
+          .forEach((s) => { if (suggestions.length < 3) add(`Focus more on ${s.name}.`); });
+      }
+
+      const items = suggestions.slice(0, 3).map((s) => `
+        <li class="mb-2 small"><i class="bi bi-check2-circle me-1 text-success"></i>${UI.safeHtml(s)}</li>`).join("");
+
+      return `
+        <div class="card p-4 mt-3">
+          <h6 class="fw-bold mb-3"><i class="bi bi-lightbulb me-2"></i>AI Improvement Suggestions</h6>
+          ${items ? `<ul class="mb-0 ps-1 list-unstyled">${items}</ul>`
+                  : `<p class="text-muted mb-0 small">Take a test to unlock AI improvement suggestions - your weakest areas will be listed here.</p>`}
+        </div>`;
+    }
+
+    // ------------------------------------------------------------------ //
+    // Weekly learning summary (sample data)
+    // This block sits below the AI prediction and summarises how the student
+    // learned during the last six days. The figures are sample data until the
+    // analytics API exposes weekly resource counts, so it is clearly labelled.
+    // ------------------------------------------------------------------ //
+    const weeklySample = {
+      videosCompleted: 12,
+      documentsCompleted: 8,
+      learningHours: 14,
+      mastery: 78,
+      methods: [
+        { label: "Video learning", note: "Quiz accuracy after video lessons", value: 85, color: "linear-gradient(90deg,#8b5cf6,#a78bfa)" },
+        { label: "Document learning", note: "Quiz accuracy after document lessons", value: 70, color: "linear-gradient(90deg,#f0a500,#fdcb6e)" },
+        { label: "Theory learning", note: "Quiz accuracy after theory lessons", value: 75, color: "linear-gradient(90deg,#00b894,#55efc4)" },
+      ],
+      insights: [
+        "Video lessons currently have your highest quiz accuracy (85%).",
+        "Document-based learning needs more practice.",
+        "You completed 20 learning resources this week.",
+        "Continue using video lessons and test your understanding after reading documents.",
+      ],
+    };
+
+    // "December 7 - December 12" for the six days ending today.
+    function weeklyRangeLabel() {
+      const end = new Date();
+      const start = new Date();
+      start.setDate(end.getDate() - 5);
+      const month = (d) => d.toLocaleDateString(undefined, { month: "long" });
+      if (start.getMonth() === end.getMonth()) {
+        return `${month(start)} ${start.getDate()} – ${end.getDate()}`;
+      }
+      return `${month(start)} ${start.getDate()} – ${month(end)} ${end.getDate()}`;
+    }
+
+    function weeklySummarySection() {
+      const d = weeklySample;
+      const stat = (icon, gradient, value, label, unit) => `
+        <div class="col-6 col-lg-3">
+          <div class="card stat-card h-100">
+            <div class="stat-icon" style="background:${gradient};"><i class="bi ${icon}"></i></div>
+            <div>
+              <div class="stat-value">${UI.safeHtml(String(value))}<span class="fw-semibold text-muted" style="font-size:.8rem;"> ${UI.safeHtml(unit || "")}</span></div>
+              <div class="stat-label">${UI.safeHtml(label)}</div>
+            </div>
+          </div>
+        </div>`;
+
+      const methods = d.methods.map((m) => `
+        <div class="mb-3">
+          <div class="d-flex justify-content-between align-items-baseline gap-2">
+            <span class="fw-semibold small">${UI.safeHtml(m.label)}</span>
+            <span class="fw-bold small">${m.value}%</span>
+          </div>
+          <div class="progress mt-1 mb-1" style="height:10px;">
+            <div class="progress-bar" role="progressbar" style="width:${m.value}%;background:${m.color};" aria-valuenow="${m.value}" aria-valuemin="0" aria-valuemax="100"></div>
+          </div>
+          <div class="text-muted" style="font-size:.75rem;">${UI.safeHtml(m.note)}</div>
+        </div>`).join("");
+
+      const insights = d.insights.map((text) => `
+        <li class="mb-2 small d-flex gap-2">
+          <i class="bi bi-check2-circle text-success mt-1"></i>
+          <span>${UI.safeHtml(text)}</span>
+        </li>`).join("");
+
+      return `
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-3">
+          <div>
+            <h5 class="fw-bold mb-0"><i class="bi bi-journal-check me-2" style="color:var(--primary);"></i>Weekly learning summary</h5>
+            <div class="text-muted" style="font-size:.78rem;">${UI.safeHtml(weeklyRangeLabel())} &middot; Sample data</div>
+          </div>
+          <span class="badge badge-soft"><i class="bi bi-info-circle me-1"></i>Sample data</span>
+        </div>
+        <div class="row g-3">
+          ${stat("bi-camera-video-fill", "linear-gradient(135deg,#6d28d9,#a78bfa)", d.videosCompleted, "Videos completed")}
+          ${stat("bi-file-earmark-text-fill", "linear-gradient(135deg,#00b894,#55efc4)", d.documentsCompleted, "Documents completed")}
+          ${stat("bi-clock-history", "linear-gradient(135deg,#fdcb6e,#f39c12)", d.learningHours, "Total learning time", "hrs")}
+          ${stat("bi-patch-check-fill", "linear-gradient(135deg,#0984e3,#74b9ff)", d.mastery + "%", "Overall learning mastery")}
+        </div>
+        <div class="row g-3 mt-1">
+          <div class="col-lg-6">
+            <div class="card p-4 h-100">
+              <h6 class="fw-bold mb-3"><i class="bi bi-layers me-2"></i>Learning method comparison</h6>
+              ${methods}
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card p-4 h-100">
+              <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-1">
+                <h6 class="fw-bold mb-0"><i class="bi bi-robot me-2"></i>AI Learning Summary</h6>
+                <span class="badge badge-soft-green"><i class="bi bi-stars me-1"></i>AI Generated</span>
+              </div>
+              <p class="text-muted small mb-3">Your learning insights</p>
+              <ul class="mb-0 ps-1 list-unstyled">${insights}</ul>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderLoading() {
+      content.innerHTML = `
+        <div class="card p-5 text-center">
+          <div class="spinner"></div>
+          <p class="text-muted mt-3 mb-0">Running machine learning prediction...</p>
+        </div>`;
+    }
+
+    function renderError(message) {
+      content.innerHTML = `
+        <div class="card p-5 text-center">
+          <div style="font-size:3rem;color:var(--danger);"><i class="bi bi-exclamation-octagon"></i></div>
+          <p class="text-muted mt-3 mb-3">${UI.safeHtml(message)}</p>
+          <button class="btn btn-primary btn-sm mx-auto" id="retry-prediction">
+            <i class="bi bi-arrow-clockwise me-1"></i>Try again
+          </button>
+        </div>`;
+      const retry = document.getElementById("retry-prediction");
+      if (retry) retry.addEventListener("click", runPrediction);
+    }
+
+    async function runPrediction() {
+      renderLoading();
       try {
-        const [res, facRes, topicRes, histRes, pendingRes] = await Promise.all([
+        const [res, topicRes] = await Promise.all([
           API.get("/ai/predict"),
-          API.get("/ai/performance-factors"),
-          API.get("/ai/topic-prediction"),
-          API.get("/tests/history"),
-          API.get("/topic-resources/pending").catch(() => ({ data: [] })),
+          API.get("/ai/topic-prediction").catch(() => ({ data: {} })),
         ]);
-        const p = res.data;
-        const factors = (facRes.data && facRes.data.factors) || facRes.data || [];
+        const p = res.data || {};
         const topicData = topicRes.data || {};
         const topics = Array.isArray(topicData.topics) ? topicData.topics : [];
-        const strongTopics = topicData.strongTopics || [];
-        const averageTopics = topicData.averageTopics || [];
-        const weakTopics = topicData.weakTopics || [];
-        const gaps = Array.isArray(p.knowledgeGaps) ? p.knowledgeGaps : [];
-        const learnt = Array.isArray(pendingRes.data) ? pendingRes.data : [];
+        const score = Math.round(Number(p.predictedScore ?? 0));
 
-        const history = (histRes.data && histRes.data.tests) || histRes.data || [];
-        const completed = (Array.isArray(history) ? history : [])
-          .filter((t) => t.status === "COMPLETED" && t.percentage != null)
-          .sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
-        const lastTest = completed.length ? Number(completed[0].percentage) : 0;
-        const previousAvg = completed.length > 1
-          ? completed.slice(1).reduce((s, t) => s + Number(t.percentage), 0) / (completed.length - 1)
-          : lastTest;
-        const currentPred = Number(p.predictedScore ?? 0);
-        const targetScore = currentPred >= 90 ? 100 : currentPred >= 80 ? 90 : currentPred >= 70 ? 80 : currentPred >= 60 ? 70 : currentPred >= 50 ? 60 : 50;
-        const score = Number(p.predictedScore ?? 0);
-        const confidence = Number(p.confidenceScore ?? 0);
-        const confLevel = confidence >= 80 ? "High" : confidence >= 60 ? "Medium" : "Low";
-        const halfRange = Math.min(15, Math.max(2, Math.round((100 - confidence) * 0.4)));
-        const lower = Math.max(0, score - halfRange);
-        const upper = Math.min(100, score + halfRange);
-        const category = score >= 75 ? "Good" : score >= 50 ? "Average" : "Needs Improvement";
-        const confBadge = confLevel === "High" ? "badge-soft-green" : confLevel === "Medium" ? "badge-soft-orange" : "badge-soft-red";
-        const catBadge = category === "Good" ? "badge-soft-green" : category === "Average" ? "badge-soft-orange" : "badge-soft-red";
-
-        const factorRows = (Array.isArray(factors) ? factors : []).map((f) => {
-          const status = f.status || "";
-          const badge = status === "GOOD" ? "badge-soft-green"
-            : status === "AVERAGE" ? "badge-soft-orange"
-            : status === "POOR" ? "badge-soft-red" : "badge-soft";
-          return `<tr>
-            <td class="small">${UI.safeHtml(f.factor)}</td>
-            <td class="text-end"><span class="badge ${badge}" style="font-size:1rem;">${UI.safeHtml(f.value)}</span></td>
-          </tr>`;
-        }).join("");
-
-        const bySubject = {};
-        topics.forEach((t) => {
-          (bySubject[t.subjectName] = bySubject[t.subjectName] || []).push(t);
-        });
-        const subjectBlocks = Object.entries(bySubject).map(([subj, list]) => `
-          <div class="mb-2">
-            <div class="fw-semibold small mb-1"><i class="bi bi-journal-code me-1"></i>${UI.safeHtml(subj)}</div>
-            <div class="border rounded p-2">
-              ${list.map((t) => `
-                <div class="d-flex justify-content-between small py-1" style="border-bottom:1px dashed rgba(127,127,127,0.2);">
-                  <span class="text-muted">${UI.safeHtml(t.topicName)}</span>
-                  <span class="fw-bold">${Number(t.score).toFixed(0)}%</span>
-                </div>`).join("")}
-            </div>
-          </div>`).join("");
-        const topicChips = (list) => list.map((t) => `
-          <span class="badge badge-soft m-1" style="font-size:0.85rem;">${UI.safeHtml(t.topicName)} ${Number(t.score).toFixed(0)}%</span>`).join("");
-
-        // Topics the student has actually worked through (videos, sites, lessons)
-        // that have not been tested yet, straight from the studied-resource log.
-        const learntBlock = learnt.length ? `
-          <div class="border rounded p-2">
-            ${learnt.map((t) => `
-              <div class="d-flex justify-content-between align-items-center small py-1 flex-wrap gap-1"
-                   style="border-bottom:1px dashed rgba(127,127,127,0.2);">
-                <div class="min-w-0">
-                  <div class="fw-semibold text-truncate">${UI.safeHtml(t.topicName || "Topic")}</div>
-                  <div class="text-muted" style="font-size:.72rem">
-                    ${t.subjectName ? UI.safeHtml(t.subjectName) + " &middot; " : ""}
-                    ${t.resourceCount || 0} resource${(t.resourceCount || 0) === 1 ? "" : "s"} studied
-                  </div>
-                </div>
-                <span class="badge badge-soft-orange">Not tested yet</span>
-              </div>`).join("")}
-          </div>` : `<p class="text-muted mb-0">No learnt topics are waiting for a test. Open a video or website in My Subjects to start learning.</p>`;
-
-        // Per-topic scores from the questions the student answered in tests.
-        const scoreTable = topics.length ? `
-          <div class="table-responsive">
-            <table class="table table-borderless align-middle mb-0">
-              <thead><tr>
-                <th class="text-muted small fw-normal">Topic</th>
-                <th class="text-muted small fw-normal">Subject</th>
-                <th class="text-end text-muted small fw-normal">Score</th>
-                <th class="text-end text-muted small fw-normal">Correct</th>
-                <th class="text-end text-muted small fw-normal">Area</th>
-              </tr></thead>
-              <tbody>
-                ${topics.map((t) => {
-                  const cat = t.category || "";
-                  const badge = cat === "STRONG" ? "badge-soft-green"
-                    : cat === "AVERAGE" ? "badge-soft-orange"
-                    : cat === "WEAK" ? "badge-soft-red" : "badge-soft";
-                  return `<tr>
-                    <td class="small">${UI.safeHtml(t.topicName)}</td>
-                    <td class="small text-muted">${UI.safeHtml(t.subjectName || "")}</td>
-                    <td class="text-end fw-bold">${Number(t.score).toFixed(0)}%</td>
-                    <td class="text-end small">${t.correctQuestions}/${t.attemptedQuestions}</td>
-                    <td class="text-end"><span class="badge ${badge}">${UI.safeHtml(cat)}</span></td>
-                  </tr>`;
-                }).join("")}
-              </tbody>
-            </table>
-          </div>` : `<p class="text-muted mb-0">No test scores yet. Take a test and your per-topic scores will appear here.</p>`;
-
-        // The weak areas: weak test scores plus any stored knowledge gaps, so a
-        // topic can be flagged weak even when it was only tested a little.
-        const weakList = [
-          ...weakTopics.map((t) => ({ name: t.topicName, subject: t.subjectName, score: Number(t.score), kind: "Test score" })),
-          ...gaps
-            .filter((g) => !weakTopics.some((t) => t.topicId === g.topicId))
-            .map((g) => ({ name: g.topicName, subject: g.subjectName, score: Number(g.masteryLevel), kind: "Mastery" })),
-        ].sort((a, b) => a.score - b.score);
-        const weakBlock = weakList.length ? weakList.map((w) => `
-          <div class="d-flex justify-content-between align-items-center small py-1 flex-wrap gap-1"
-               style="border-bottom:1px dashed rgba(127,127,127,0.2);">
-            <div class="min-w-0">
-              <div class="fw-semibold text-truncate"><i class="bi bi-exclamation-triangle me-1 text-danger"></i>${UI.safeHtml(w.name)}</div>
-              <div class="text-muted" style="font-size:.72rem">${w.subject ? UI.safeHtml(w.subject) + " &middot; " : ""}${w.kind}</div>
-            </div>
-            <span class="badge badge-soft-red">${w.score.toFixed(0)}%</span>
-          </div>`).join("") : `<p class="text-muted mb-0">No weak areas detected. Keep it up!</p>`;
-
-        // Revision plan: the weakest topics first, with how long to revise each.
-        const revisionSource = gaps.length
-          ? gaps.map((g) => ({
-              name: g.topicName, subject: g.subjectName,
-              mastery: Number(g.masteryLevel), gapLevel: g.gapLevel, hours: g.recommendedHours,
-            }))
-          : weakTopics.map((t) => ({
-              name: t.topicName, subject: t.subjectName,
-              mastery: Number(t.score), gapLevel: Number(t.score) < 40 ? "CRITICAL" : "HIGH",
-              hours: Math.max(1, Math.ceil((100 - Number(t.score)) / 20)),
-            }));
-        revisionSource.sort((a, b) => a.mastery - b.mastery);
-        const revisionBlock = revisionSource.length ? `
-          <ol class="mb-0 ps-3">
-            ${revisionSource.map((r) => {
-              const badge = r.gapLevel === "CRITICAL" || r.gapLevel === "HIGH" ? "badge-soft-red"
-                : r.gapLevel === "MEDIUM" ? "badge-soft-orange" : "badge-soft-green";
-              return `<li class="mb-2">
-                <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
-                  <div class="min-w-0">
-                    <div class="fw-semibold small text-truncate">${UI.safeHtml(r.name)}</div>
-                    <div class="text-muted" style="font-size:.72rem">
-                      ${r.subject ? UI.safeHtml(r.subject) + " &middot; " : ""}Mastery ${r.mastery.toFixed(0)}%
-                    </div>
-                  </div>
-                  <div class="d-flex align-items-center gap-2">
-                    <span class="badge ${badge}">${UI.safeHtml(r.gapLevel || "")}</span>
-                    <span class="badge badge-soft"><i class="bi bi-clock me-1"></i>~${r.hours} hr${r.hours === 1 ? "" : "s"}</span>
-                  </div>
-                </div>
-              </li>`;
-            }).join("")}
-          </ol>` : `<p class="text-muted mb-0">Nothing to revise yet. Take a test to find your weak topics.</p>`;
-
-        box.innerHTML = `
-          <div class="card p-4">
-            <h6 class="fw-bold mb-3"><i class="bi bi-graph-up me-2"></i>Predict Result</h6>
-            <div class="border rounded p-3 mb-2 d-flex justify-content-between align-items-center">
-              <span class="text-muted small">Predicted Score</span>
-              <span class="fs-2 fw-bold" style="background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">${score}<span class="fs-6 text-muted" style="-webkit-text-fill-color:var(--text-muted);"> / 100</span></span>
-            </div>
-            <div class="border rounded p-3 mb-2 d-flex justify-content-between align-items-center">
-              <span class="text-muted small">Predicted Percentage</span>
-              <span class="fw-bold fs-5">${score}%</span>
-            </div>
-            <div class="border rounded p-3 mb-2 d-flex justify-content-between align-items-center">
-              <span class="text-muted small">Predicted Grade</span>
-              <span class="fw-bold fs-5">${UI.safeHtml(p.predictedGrade || "-")}</span>
-            </div>
-            <div class="border rounded p-3 mb-2 d-flex justify-content-between align-items-center">
-              <span class="text-muted small">Confidence Level</span>
-              <span><span class="badge ${confBadge}" style="font-size:1rem;">${confLevel}</span></span>
-            </div>
-            <div class="border rounded p-3 mb-2 d-flex justify-content-between align-items-center">
-              <span class="text-muted small">Expected Score Range</span>
-              <span class="fw-bold fs-5">${lower} \u2013 ${upper}</span>
-            </div>
-            <div class="border rounded p-3 d-flex justify-content-between align-items-center">
-              <span class="text-muted small">Performance Category</span>
-              <span><span class="badge ${catBadge}" style="font-size:1rem;">${category}</span></span>
+        content.innerHTML = `
+          <div class="row g-3">
+            <div class="col-lg-4">${scoreCard(score)}</div>
+            <div class="col-lg-8">
+              ${subjectMarksCard(topics)}
+              ${suggestionsCard(p, topicData, topics)}
             </div>
           </div>
-
-          <div class="card p-4 mt-3">
-            <h6 class="fw-bold mb-1"><i class="bi bi-bar-chart-line me-2"></i>Performance Factors</h6>
-            <p class="text-muted small mb-3">Show why the score is predicted.</p>
-            ${factorRows ? `
-            <table class="table table-borderless align-middle mb-0">
-              <thead><tr>
-                <th class="text-muted small fw-normal">Factor</th>
-                <th class="text-end text-muted small fw-normal">Performance</th>
-              </tr></thead>
-              <tbody>${factorRows}</tbody>
-            </table>` : `<p class="text-muted mb-0">No performance data available yet.</p>`}
-          </div>
-
-          <div class="card p-4 mt-3">
-            <h6 class="fw-bold mb-3"><i class="bi bi-bar-chart me-2"></i>Score Comparison</h6>
-            <p class="text-muted small mb-3">Previous performance against the predicted performance.</p>
-            <div class="border rounded p-3 mb-2 d-flex justify-content-between align-items-center">
-              <span class="text-muted small">Previous Average</span>
-              <span class="fw-bold fs-5">${Math.round(previousAvg)}%</span>
-            </div>
-            <div class="border rounded p-3 mb-2 d-flex justify-content-between align-items-center">
-              <span class="text-muted small">Last Test</span>
-              <span class="fw-bold fs-5">${Math.round(lastTest)}%</span>
-            </div>
-            <div class="border rounded p-3 mb-2 d-flex justify-content-between align-items-center">
-              <span class="text-muted small">Current Prediction</span>
-              <span class="fw-bold fs-5" style="background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">${Math.round(currentPred)}%</span>
-            </div>
-            <div class="border rounded p-3 d-flex justify-content-between align-items-center">
-              <span class="text-muted small">Target Score</span>
-              <span class="fw-bold fs-5">${targetScore}%</span>
-            </div>
-            <div class="progress mt-3" style="height:10px;">
-              <div class="progress-bar" style="width:${Math.min(100, currentPred)}%;background:var(--gradient);"></div>
-            </div>
-            <div class="d-flex justify-content-between text-muted small mt-1">
-              <span>0%</span><span>Target ${targetScore}%</span><span>100%</span>
-            </div>
-          </div>
-
-          <div class="card p-4 mt-3">
-            <h6 class="fw-bold mb-1"><i class="bi bi-diagram-3 me-2"></i>Subject / Topic Prediction</h6>
-            <p class="text-muted small mb-3">Predicted scores by topic.</p>
-            ${subjectBlocks || `<p class="text-muted mb-0">No topic performance data available yet. Take a test to build topic predictions.</p>`}
-            <hr>
-            <div class="row g-3">
-              <div class="col-md-4">
-                <div class="text-muted small mb-2"><i class="bi bi-check-circle me-1 text-success"></i>Strong Topics</div>
-                <div>${strongTopics.length ? topicChips(strongTopics) : `<span class="text-muted small">None</span>`}</div>
-              </div>
-              <div class="col-md-4">
-                <div class="text-muted small mb-2"><i class="bi bi-dash-circle me-1 text-warning"></i>Average Topics</div>
-                <div>${averageTopics.length ? topicChips(averageTopics) : `<span class="text-muted small">None</span>`}</div>
-              </div>
-              <div class="col-md-4">
-                <div class="text-muted small mb-2"><i class="bi bi-exclamation-circle me-1 text-danger"></i>Weak Topics</div>
-                <div>${weakTopics.length ? topicChips(weakTopics) : `<span class="text-muted small">None</span>`}</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="card p-4 mt-3">
-            <h6 class="fw-bold mb-1"><i class="bi bi-journal-check me-2"></i>Topics You Have Learnt</h6>
-            <p class="text-muted small mb-3">Topics you studied from videos, websites or lessons that are waiting to be tested.</p>
-            ${learntBlock}
-          </div>
-
-          <div class="card p-4 mt-3">
-            <h6 class="fw-bold mb-1"><i class="bi bi-list-check me-2"></i>Your Scores From Tests</h6>
-            <p class="text-muted small mb-3">How you scored on each topic across the tests you have attended.</p>
-            ${scoreTable}
-          </div>
-
-          <div class="card p-4 mt-3">
-            <h6 class="fw-bold mb-1"><i class="bi bi-exclamation-diamond me-2"></i>Weak Areas</h6>
-            <p class="text-muted small mb-3">Topics and areas where you are actually weak.</p>
-            ${weakBlock}
-          </div>
-
-          <div class="card p-4 mt-3">
-            <h6 class="fw-bold mb-1"><i class="bi bi-book-half me-2"></i>Revision Needed</h6>
-            <p class="text-muted small mb-3">Revise these topics first - weakest areas come first.</p>
-            ${revisionBlock}
-          </div>`;
+          ${weeklySummarySection()}`;
       } catch (e) {
-        box.innerHTML = `<div class="card p-5 text-center">
-          <div class="icon" style="font-size:3rem;color:var(--danger);"><i class="bi bi-exclamation-octagon"></i></div>
-          <p class="text-muted mt-3 mb-0">${UI.safeHtml(e.message)}</p>
-        </div>`;
+        renderError((e && e.message) || "Could not load the prediction. Please try again.");
       }
-    });
+    }
+
+    runPrediction();
   </script>
 </body>
 </html>

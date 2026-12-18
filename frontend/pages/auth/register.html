@@ -300,9 +300,9 @@
       delete data.rememberMe;
       if (data.cgpa === "") delete data.cgpa;
       const res = await API.post("/auth/register", data);
-      localStorage.setItem("sp_verify_email", res.data && res.data.email ? res.data.email : data.email);
-      UI.showToast("Registration successful! Verify your email to continue.", "success");
-      setTimeout(() => (window.location.href = "/pages/auth/verify-email.html"), 1200);
+      const registeredName = (res.data && res.data.fullName) || data.fullName;
+      UI.showToast(`Registration successful! Welcome, ${UI.safeHtml(registeredName)}. Please login.`, "success");
+      setTimeout(() => (window.location.href = "/pages/auth/login.html"), 1200);
     });
   </script>
 </body>
